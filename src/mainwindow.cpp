@@ -629,7 +629,7 @@ MainWindow::Place MainWindow::here() const
     return {document->path(), cursor.blockNumber() + 1, cursor.positionInBlock()};
 }
 
-void MainWindow::show(const Place &place)
+void MainWindow::showPlace(const Place &place)
 {
     auto *document = qobject_cast<TextDocument *>(openPath(place.path));
     if (!document)
@@ -647,7 +647,7 @@ void MainWindow::jump(const Place &place)
     if (!from.path.isEmpty())
         m_back << from;
     m_forward.clear();
-    show(place);
+    showPlace(place);
 }
 
 void MainWindow::goBack()
@@ -657,7 +657,7 @@ void MainWindow::goBack()
     const Place from = here();
     if (!from.path.isEmpty())
         m_forward << from;
-    show(m_back.takeLast());
+    showPlace(m_back.takeLast());
 }
 
 void MainWindow::goForward()
@@ -667,7 +667,7 @@ void MainWindow::goForward()
     const Place from = here();
     if (!from.path.isEmpty())
         m_back << from;
-    show(m_forward.takeLast());
+    showPlace(m_forward.takeLast());
 }
 
 QList<Symbol> MainWindow::symbolsOf(TextDocument *document) const

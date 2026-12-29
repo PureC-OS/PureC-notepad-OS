@@ -67,7 +67,7 @@ private:
     void changeFontSize(int step);
 
     Place here() const;
-    void show(const Place &place);
+    void showPlace(const Place &place);
     void jump(const Place &place);
     void goBack();
     void goForward();

@@ -16,6 +16,7 @@ static ProjectIndex::Files scanFolder(const QString &root, const std::atomic_boo
     static const QStringList skipped = {QStringLiteral("build"), QStringLiteral("bin"), QStringLiteral("target"), QStringLiteral("node_modules"),
                                         QStringLiteral("__pycache__")};
     static const QStringList virtualRoots = {QStringLiteral("/proc"), QStringLiteral("/sys"), QStringLiteral("/dev")};
+    const QString noFirstLine;
     ProjectIndex::Files files;
     QStringList folders{root};
     while (!folders.isEmpty() && !cancel) {
@@ -30,7 +31,7 @@ static ProjectIndex::Files scanFolder(const QString &root, const std::atomic_boo
                     folders << path;
                 continue;
             }
-            const Language &language = Language::forFile(path, {});
+            const Language &language = Language::forFile(path, noFirstLine);
             if (language.name == Language::plain().name)
                 continue;
             QFile file(path);
