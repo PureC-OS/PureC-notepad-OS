@@ -10,7 +10,7 @@
 #include <QString>
 
 struct Symbol {
-    enum Kind : quint8 { Function, Type, Constant, Variable, Label, Declaration };
+    enum Kind : quint8 { Function, Type, Constant, Variable, Label, Declaration, Field };
 
     QString name;
     QString path;

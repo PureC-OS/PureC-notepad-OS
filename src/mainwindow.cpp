@@ -763,10 +763,10 @@ void MainWindow::goToDefinition()
     const auto usable = [&](const Symbol &symbol) {
         return symbol.name == word && !(symbol.path == document->path() && symbol.line == cursor.blockNumber() + 1);
     };
-    QList<Symbol> definitions, declarations;
+    QList<Symbol> definitions, declarations, fields;
     const auto sort = [&](const Symbol &symbol) {
         if (usable(symbol))
-            (symbol.kind == Symbol::Declaration ? declarations : definitions) << symbol;
+            (symbol.kind == Symbol::Field ? fields : symbol.kind == Symbol::Declaration ? declarations : definitions) << symbol;
     };
     for (const Symbol &symbol : symbolsOf(document))
         sort(symbol);
@@ -781,7 +781,7 @@ void MainWindow::goToDefinition()
                 sort(symbol);
         }
     }
-    const QList<Symbol> &found = definitions.isEmpty() ? declarations : definitions;
+    const QList<Symbol> &found = !definitions.isEmpty() ? definitions : !declarations.isEmpty() ? declarations : fields;
     if (found.isEmpty())
         statusBar()->showMessage(tr("No definition of %1 in this folder").arg(word), 4000);
     else if (found.size() == 1 && found.first().path.isEmpty())

@@ -10,7 +10,7 @@
 
 QString Symbol::kindName() const
 {
-    static const char *const names[] = {"function", "type", "constant", "variable", "label", "declaration"};
+    static const char *const names[] = {"function", "type", "constant", "variable", "label", "declaration", "field"};
     return QString::fromLatin1(names[kind]);
 }
 
@@ -164,6 +164,9 @@ private:
         return at - m_start < 200 && label.match(m_text.mid(m_start, at - m_start)).hasMatch();
     }
 
+    // Прозрачных скобок два вида: namespace и класс. После namespace точку с запятой не ждут.
+    bool isField() const { return !m_scopes.isEmpty() && !m_scopes.last().ends; }
+
     struct Head {
         QString name;
         qsizetype offset = -1;
@@ -174,6 +177,7 @@ private:
     Head functionHead(const QString &text) const
     {
         static const QRegularExpression nameBefore(QStringLiteral("((?:\\w+\\s*::\\s*)*(?:operator\\s*[^\\s\\w(]+|operator\\s*\\(\\s*\\)|~?\\w+))\\s*$"));
+        static const QRegularExpression insideOperator(QStringLiteral("\\boperator\\s*[^\\s\\w(]*$"));
         static const QStringList notNames = {QStringLiteral("__attribute__"), QStringLiteral("__attribute"), QStringLiteral("noexcept"),
             QStringLiteral("alignas"), QStringLiteral("__declspec"), QStringLiteral("decltype"), QStringLiteral("requires"),
             QStringLiteral("_Alignas"), QStringLiteral("__asm__"), QStringLiteral("asm"), QStringLiteral("throw"),
@@ -202,8 +206,7 @@ private:
                 }
             } else if (depth == 0 && head.offset >= 0 && c == u'-' && i + 1 < text.size() && text[i + 1] == u'>') {
                 break;
-            } else if (depth == 0 && c == u'=' && !head.name.startsWith(QStringLiteral("operator"))
-                       && !text.left(i).trimmed().endsWith(QStringLiteral("operator"))) {
+            } else if (depth == 0 && c == u'=' && !insideOperator.match(text.left(i)).hasMatch()) {
                 // Знак до скобок: это переменная с вызовом справа, а не функция. "= default" стоит после.
                 if (head.offset < 0)
                     return {};
@@ -238,6 +241,7 @@ private:
         const QString text = withoutTemplate(m_text.mid(m_start, at - m_start));
         if (space.match(text).hasMatch()) {
             m_scopes.append({at, m_start, true, true, false, false});
+            m_start = at + 1;
             return;
         }
         const Head head = functionHead(text);
@@ -304,6 +308,7 @@ private:
             return;
         }
         blank(scope.open, at + 1);
+        m_bodyEnd = at + 1;
         if (scope.initializer) {
             m_text[scope.open] = u'(';
             m_text[at] = u')';
@@ -316,12 +321,15 @@ private:
         static const QRegularExpression skip(QStringLiteral("^\\s*(return|friend|goto|using\\s+namespace|namespace|static_assert|_Static_assert)\\b"));
         static const QRegularExpression usingName(QStringLiteral("^\\s*using\\s+(\\w+)\\s*="));
         static const QRegularExpression pointer(QStringLiteral("\\(\\s*\\*+\\s*(\\w+)\\s*(\\[[^\\]]*\\]\\s*)*\\)"));
-        static const QRegularExpression forward(QStringLiteral("^\\s*(typedef\\s+)?(struct|class|union|enum)\\s+(class\\s+)?\\w*\\s*$"));
+        static const QRegularExpression forward(QStringLiteral("^\\s*(struct|class|union|enum)\\s+(class\\s+)?\\w*\\s*$"));
         static const QRegularExpression last(QStringLiteral("(\\w+)\\s*(\\[[^\\]]*\\]\\s*)*$"));
         const qsizetype start = m_start;
         const QString text = withoutTemplate(m_text.mid(start, at - start));
         m_start = at + 1;
-        if (text.trimmed().isEmpty() || skip.match(text).hasMatch() || forward.match(text).hasMatch())
+        // "struct foo { ... };" само имя уже дало при открытии, а "struct { ... } foo;" это ещё и переменная.
+        const bool hasBody = m_bodyEnd > start;
+        if (text.trimmed().isEmpty() || skip.match(text).hasMatch() || (hasBody ? m_text.mid(m_bodyEnd, at - m_bodyEnd).trimmed().isEmpty()
+                                                                               : forward.match(text).hasMatch()))
             return;
         if (const auto match = usingName.match(text); match.hasMatch()) {
             add(match.captured(1), start + match.capturedStart(1), Symbol::Type);
@@ -329,7 +337,7 @@ private:
         }
         const bool isTypedef = text.trimmed().startsWith(QStringLiteral("typedef"));
         const bool isExtern = text.trimmed().startsWith(QStringLiteral("extern"));
-        const Symbol::Kind variable = isTypedef ? Symbol::Type : isExtern ? Symbol::Declaration : Symbol::Variable;
+        const Symbol::Kind variable = isTypedef ? Symbol::Type : isExtern ? Symbol::Declaration : isField() ? Symbol::Field : Symbol::Variable;
         const qsizetype equals = text.indexOf(u'=');
         const QString declared = equals < 0 ? text : text.left(equals);
         if (const auto match = pointer.match(declared); match.hasMatch()) {
@@ -358,6 +366,7 @@ private:
     QList<State> m_saved;
     qsizetype m_nextDirective = 0;
     qsizetype m_start = 0;
+    qsizetype m_bodyEnd = 0;
     qsizetype m_countedOffset = 0;
     int m_countedLine = 1;
 };
