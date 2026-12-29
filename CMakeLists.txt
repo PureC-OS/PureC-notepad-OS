@@ -23,3 +23,5 @@ add_executable(notepad
 target_compile_definitions(notepad PRIVATE NOTEPAD_VERSION="${NOTEPAD_VERSION}" QT_NO_CAST_FROM_ASCII)
 target_compile_options(notepad PRIVATE -Wall -Wextra)
 target_link_libraries(notepad PRIVATE Qt6::Widgets)
+
+qt_add_resources(notepad fonts PREFIX "/" FILES fonts/DejaVuSansMono.ttf fonts/DejaVuSansMono-Bold.ttf)

@@ -182,8 +182,10 @@ bool CodeEditor::find(bool forward)
 {
     if (m_expression.pattern().isEmpty() || !m_expression.isValid())
         return false;
-    // Регистр уже решён в самом выражении, но без этого флага Qt сделает поиск нечувствительным сам.
-    const auto flags = QTextDocument::FindCaseSensitively | (forward ? QTextDocument::FindFlags() : QTextDocument::FindBackward);
+    // Флаг регистра обязателен: без оглядки на него Qt перебивает то, что задано в самом выражении.
+    QTextDocument::FindFlags flags;
+    flags.setFlag(QTextDocument::FindCaseSensitively, !(m_expression.patternOptions() & QRegularExpression::CaseInsensitiveOption));
+    flags.setFlag(QTextDocument::FindBackward, !forward);
     QTextCursor found = document()->find(m_expression, textCursor(), flags);
     if (found.isNull()) {
         QTextCursor edge(document());
