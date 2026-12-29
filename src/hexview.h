@@ -46,6 +46,8 @@ protected:
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void changeEvent(QEvent *event) override;
+    // Tab нужен нам самим: байты или буквы. Иначе Qt забирает его и уводит фокус на соседнюю кнопку.
+    bool focusNextPrevChild(bool) override { return false; }
 
 private:
     struct Edit {
@@ -63,6 +65,7 @@ private:
     void updateScroll();
     void setByte(qint64 offset, uchar value);
     void type(qint64 offset, uchar value);
+    void backspace();
 
     // read() не меняет содержимое, но двигает позицию в файле.
     mutable QFile m_file;

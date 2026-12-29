@@ -236,6 +236,18 @@ void HexView::type(qint64 offset, uchar value)
     emit edited();
 }
 
+// Как в режиме замены vim: шаг назад и байт с диска на место. Удалять нельзя, иначе съедут все адреса в файле.
+void HexView::backspace()
+{
+    if (m_size == 0 || (m_digit == 0 && m_cursor == 0))
+        return;
+    const qint64 offset = m_digit > 0 ? m_cursor : m_cursor - 1;
+    char original = 0;
+    if (m_edits.contains(offset) && m_file.seek(offset) && m_file.read(&original, 1) == 1)
+        type(offset, uchar(original));
+    moveTo(offset);
+}
+
 void HexView::undo()
 {
     if (m_historyPosition == 0)
@@ -353,6 +365,7 @@ void HexView::keyPressEvent(QKeyEvent *event)
     case Qt::Key_PageDown: moveTo(m_cursor + qint64(visibleRows()) * perRow(), select); return;
     case Qt::Key_Home: moveTo(control ? 0 : rowStart, select); return;
     case Qt::Key_End: moveTo(control ? m_size - 1 : rowStart + perRow() - 1, select); return;
+    case Qt::Key_Backspace: backspace(); return;
     case Qt::Key_Tab:
     case Qt::Key_Backtab:
         m_ascii = !m_ascii;

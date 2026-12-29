@@ -73,7 +73,7 @@ void CodeEditor::changeEvent(QEvent *event)
 {
     QPlainTextEdit::changeEvent(event);
     if (event->type() == QEvent::FontChange) {
-        setTabStopDistance(m_tabWidth * fontMetrics().horizontalAdvance(u' '));
+        setTabStopDistance(m_tabWidth * QFontMetricsF(font()).horizontalAdvance(u' '));
         placeGutter();
     }
 }
@@ -86,7 +86,7 @@ void CodeEditor::applySettings(const Settings &settings)
     QFont changed = font();
     changed.setPointSize(settings.fontSize);
     setFont(changed);
-    setTabStopDistance(m_tabWidth * fontMetrics().horizontalAdvance(u' '));
+    setTabStopDistance(m_tabWidth * QFontMetricsF(font()).horizontalAdvance(u' '));
     m_highlighter->applyTheme();
     updateDecorations();
 }
@@ -182,7 +182,8 @@ void CodeEditor::updateDecorations()
 {
     QList<QTextEdit::ExtraSelection> selections;
     QTextEdit::ExtraSelection line;
-    line.format.setBackground(palette().color(QPalette::AlternateBase));
+    // Палитра виджета догоняет смену темы позже нас, поэтому цвет берём прямо из темы.
+    line.format.setBackground(Theme::current().line);
     line.format.setProperty(QTextFormat::FullWidthSelection, true);
     line.cursor = textCursor();
     line.cursor.clearSelection();

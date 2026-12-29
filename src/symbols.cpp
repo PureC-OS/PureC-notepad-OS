@@ -308,7 +308,9 @@ private:
             return;
         }
         blank(scope.open, at + 1);
-        m_bodyEnd = at + 1;
+        // Только тело типа. У "int table[] = { ... };" после скобки тоже пусто, но имя ещё не записано.
+        if (scope.transparent || scope.isEnum)
+            m_bodyEnd = at + 1;
         if (scope.initializer) {
             m_text[scope.open] = u'(';
             m_text[at] = u')';
