@@ -33,7 +33,7 @@ public:
     void undo();
     void redo();
     void copy();
-    void zoom(int step);
+    void applySettings(const Settings &settings);
 
 signals:
     void cursorMoved();
@@ -96,7 +96,7 @@ public:
     void undo() override { m_view->undo(); }
     void redo() override { m_view->redo(); }
     void copy() override { m_view->copy(); }
-    void zoom(int step) override { m_view->zoom(step); }
+    void applySettings(const Settings &settings) override { m_view->applySettings(settings); }
 
 private:
     void updateInspector();

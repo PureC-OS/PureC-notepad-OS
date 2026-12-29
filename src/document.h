@@ -5,6 +5,7 @@
 #pragma once
 
 #include "search.h"
+#include "settings.h"
 
 #include <QDateTime>
 #include <QFileInfo>
@@ -36,11 +37,13 @@ public:
     virtual void undo() = 0;
     virtual void redo() = 0;
     virtual void copy() = 0;
-    virtual void zoom(int step) = 0;
+    // Тема к этому моменту уже выбрана, см. Theme::current().
+    virtual void applySettings(const Settings &settings) = 0;
 
 signals:
     void modifiedChanged();
     void statusChanged();
+    void edited();
 
 protected:
     void setPath(const QString &path)

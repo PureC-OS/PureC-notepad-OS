@@ -15,6 +15,7 @@ public:
     explicit Highlighter(QTextDocument *document);
 
     void setLanguage(const Language &language);
+    void applyTheme();
     const Language &language() const { return m_language; }
 
 protected:

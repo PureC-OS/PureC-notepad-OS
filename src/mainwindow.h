@@ -4,9 +4,14 @@
 
 #pragma once
 
+#include "projectindex.h"
+#include "settings.h"
+
 #include <QMainWindow>
+#include <QTimer>
 
 class Document;
+class CodeEditor;
 class FindBar;
 class QLabel;
 class QTabWidget;
@@ -17,7 +22,8 @@ class MainWindow : public QMainWindow {
 public:
     MainWindow();
 
-    void openPath(const QString &path);
+    // nullptr, если открыть не вышло. Об ошибке человек уже знает.
+    Document *openPath(const QString &path);
     void restoreSession();
     int documentCount() const;
 
@@ -30,6 +36,12 @@ protected:
     void dropEvent(QDropEvent *event) override;
 
 private:
+    struct Place {
+        QString path;
+        int line = 0;
+        int column = 0;
+    };
+
     Document *current() const;
     TextDocument *currentText() const;
     Document *documentAt(int index) const;
@@ -49,6 +61,23 @@ private:
     void refreshCurrent();
     void find(bool forward);
     void remember(const QString &path);
+    void applySettings(const Settings &settings);
+    void openSettings();
+    void autosave();
+    void changeFontSize(int step);
+
+    Place here() const;
+    void show(const Place &place);
+    void jump(const Place &place);
+    void goBack();
+    void goForward();
+    void goToDefinition();
+    bool openInclude(const QString &line);
+    QList<Symbol> symbolsOf(TextDocument *document) const;
+    void pickSymbol(const QString &title, const QList<Symbol> &symbols, bool showPath);
+    void showFileSymbols();
+    void showProjectSymbols();
+    void waitForIndex(void (MainWindow::*action)());
     void showError(const QString &title, const QString &text);
 
     QTabWidget *m_tabs;
@@ -56,4 +85,10 @@ private:
     QLabel *m_status;
     QMenu *m_recent = nullptr;
     QAction *m_wrap = nullptr, *m_hex = nullptr, *m_binary = nullptr;
+    Settings m_settings;
+    QTimer m_autosave;
+    ProjectIndex m_index;
+    // Что сделать, когда указатель достроится.
+    void (MainWindow::*m_pending)() = nullptr;
+    QList<Place> m_back, m_forward;
 };

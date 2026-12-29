@@ -4,7 +4,10 @@
 
 #include "editor.h"
 
+#include "theme.h"
+
 #include <QFile>
+#include <QMouseEvent>
 #include <QPainter>
 #include <QSaveFile>
 #include <QScrollBar>
@@ -70,9 +73,66 @@ void CodeEditor::changeEvent(QEvent *event)
 {
     QPlainTextEdit::changeEvent(event);
     if (event->type() == QEvent::FontChange) {
-        setTabStopDistance(4 * fontMetrics().horizontalAdvance(u' '));
+        setTabStopDistance(m_tabWidth * fontMetrics().horizontalAdvance(u' '));
         placeGutter();
     }
+}
+
+void CodeEditor::applySettings(const Settings &settings)
+{
+    m_tabWidth = settings.tabWidth;
+    m_useSpaces = settings.useSpaces;
+    setLineWrapMode(settings.wordWrap ? QPlainTextEdit::WidgetWidth : QPlainTextEdit::NoWrap);
+    QFont changed = font();
+    changed.setPointSize(settings.fontSize);
+    setFont(changed);
+    setTabStopDistance(m_tabWidth * fontMetrics().horizontalAdvance(u' '));
+    m_highlighter->applyTheme();
+    updateDecorations();
+}
+
+void CodeEditor::detectIndent()
+{
+    m_fileUsesTabs = false;
+    for (QTextBlock block = document()->firstBlock(); block.isValid(); block = block.next()) {
+        const QString text = block.text();
+        // Один пробел перед звёздочкой это комментарий, а не отступ.
+        if (text.startsWith(u'\t') || text.startsWith(QStringLiteral("  "))) {
+            m_fileUsesTabs = text.startsWith(u'\t');
+            return;
+        }
+    }
+}
+
+QString CodeEditor::indentUnit() const
+{
+    // make без настоящего таба шлёт нахер с "missing separator", тут настройки не спрашиваем.
+    if (m_fileUsesTabs || !m_useSpaces || language().name == QStringLiteral("Makefile"))
+        return QStringLiteral("\t");
+    return QString(m_tabWidth, u' ');
+}
+
+QString CodeEditor::wordUnderCursor() const
+{
+    const QTextCursor cursor = textCursor();
+    const QString text = cursor.block().text();
+    const auto word = [](QChar c) { return c.isLetterOrNumber() || c == u'_'; };
+    int from = cursor.positionInBlock(), to = from;
+    while (from > 0 && word(text[from - 1]))
+        --from;
+    while (to < text.size() && word(text[to]))
+        ++to;
+    return text.mid(from, to - from);
+}
+
+void CodeEditor::mousePressEvent(QMouseEvent *event)
+{
+    if (event->button() == Qt::LeftButton && event->modifiers() == Qt::ControlModifier) {
+        setTextCursor(cursorForPosition(event->position().toPoint()));
+        emit definitionRequested();
+        return;
+    }
+    QPlainTextEdit::mousePressEvent(event);
 }
 
 void CodeEditor::paintGutter(QPaintEvent *event)
@@ -128,9 +188,9 @@ void CodeEditor::updateDecorations()
     line.cursor.clearSelection();
     selections << line;
 
-    const auto mark = [&](int from, int length, QRgb color) {
+    const auto mark = [&](int from, int length, const QColor &color) {
         QTextEdit::ExtraSelection selection;
-        selection.format.setBackground(QColor(color));
+        selection.format.setBackground(color);
         selection.cursor = QTextCursor(document());
         selection.cursor.setPosition(from);
         selection.cursor.setPosition(from + length, QTextCursor::KeepAnchor);
@@ -145,7 +205,7 @@ void CodeEditor::updateDecorations()
             while (matches.hasNext()) {
                 const auto match = matches.next();
                 if (match.capturedLength() > 0)
-                    mark(block.position() + int(match.capturedStart()), int(match.capturedLength()), 0xff6b5a2a);
+                    mark(block.position() + int(match.capturedStart()), int(match.capturedLength()), Theme::current().match);
             }
             top += blockBoundingRect(block).height();
         }
@@ -155,8 +215,8 @@ void CodeEditor::updateDecorations()
     for (int candidate : {position, position - 1}) {
         const int other = candidate < 0 ? -1 : matchingBracket(candidate);
         if (other >= 0) {
-            mark(candidate, 1, 0xff585b70);
-            mark(other, 1, 0xff585b70);
+            mark(candidate, 1, Theme::current().bracket);
+            mark(other, 1, Theme::current().bracket);
             break;
         }
     }
@@ -268,11 +328,11 @@ void CodeEditor::changeIndent(bool deeper)
         const QString text = block.text();
         if (deeper) {
             if (!text.isEmpty())
-                cursor.insertText(language().name == QStringLiteral("Makefile") ? QStringLiteral("\t") : QStringLiteral("    "));
+                cursor.insertText(indentUnit());
             continue;
         }
         int remove = text.startsWith(u'\t') ? 1 : 0;
-        while (!text.startsWith(u'\t') && remove < 4 && remove < text.size() && text[remove] == u' ')
+        while (!text.startsWith(u'\t') && remove < m_tabWidth && remove < text.size() && text[remove] == u' ')
             ++remove;
         cursor.setPosition(block.position() + remove, QTextCursor::KeepAnchor);
         cursor.removeSelectedText();
@@ -380,11 +440,10 @@ void CodeEditor::keyPressEvent(QKeyEvent *event)
     if (plain && event->key() == Qt::Key_Tab) {
         if (textCursor().hasSelection()) {
             changeIndent(true);
-        } else if (language().name == QStringLiteral("Makefile")) {
-            // make без настоящего таба шлёт нахер с "missing separator".
+        } else if (indentUnit() == QStringLiteral("\t")) {
             insertPlainText(QStringLiteral("\t"));
         } else {
-            insertPlainText(QString(4 - textCursor().positionInBlock() % 4, u' '));
+            insertPlainText(QString(m_tabWidth - textCursor().positionInBlock() % m_tabWidth, u' '));
         }
         return;
     }
@@ -397,7 +456,7 @@ void CodeEditor::keyPressEvent(QKeyEvent *event)
             ++indent;
         QString insert = u'\n' + before.left(indent);
         if (before.trimmed().endsWith(u'{'))
-            insert += QStringLiteral("    ");
+            insert += indentUnit();
         cursor.insertText(insert);
         setTextCursor(cursor);
         ensureCursorVisible();
@@ -415,6 +474,7 @@ TextDocument::TextDocument(QWidget *parent) : Document(parent), m_editor(new Cod
     connect(m_editor->document(), &QTextDocument::modificationChanged, this, &Document::modifiedChanged);
     connect(m_editor, &QPlainTextEdit::cursorPositionChanged, this, &Document::statusChanged);
     connect(m_editor, &QPlainTextEdit::selectionChanged, this, &Document::statusChanged);
+    connect(m_editor, &QPlainTextEdit::textChanged, this, &Document::edited);
 }
 
 bool TextDocument::load(const QString &path, QString *error)
@@ -432,6 +492,7 @@ bool TextDocument::load(const QString &path, QString *error)
     const QString text = decodeText(data, &m_format);
     m_editor->setLanguage(Language::forFile(path, text.section(u'\n', 0, 0)));
     m_editor->setPlainText(text);
+    m_editor->detectIndent();
     m_editor->document()->setModified(false);
     // Собираем файл обратно и сравниваем. Лучше предупредить сразу, чем тихо испортить чужие байты.
     QByteArray back;

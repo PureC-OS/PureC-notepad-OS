@@ -17,6 +17,10 @@ public:
 
     void setLanguage(const Language &language) { m_highlighter->setLanguage(language); }
     const Language &language() const { return m_highlighter->language(); }
+    void applySettings(const Settings &settings);
+    // Как отступать в этом файле: что в нём уже есть, важнее настроек.
+    void detectIndent();
+    QString wordUnderCursor() const;
     void setQuery(const SearchQuery &query);
     bool find(bool forward);
     bool replaceCurrent(const QString &replacement);
@@ -33,10 +37,14 @@ public:
     void paintGutter(QPaintEvent *event);
     int gutterWidth() const;
 
+signals:
+    void definitionRequested();
+
 protected:
     void keyPressEvent(QKeyEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void changeEvent(QEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
 
 private:
     struct LineRange {
@@ -45,12 +53,16 @@ private:
     LineRange selectedLines() const;
     void updateDecorations();
     void placeGutter();
+    QString indentUnit() const;
     int matchingBracket(int position) const;
 
     Highlighter *m_highlighter;
     QWidget *m_gutter;
     QRegularExpression m_expression;
     bool m_regex = false;
+    int m_tabWidth = 4;
+    bool m_useSpaces = true;
+    bool m_fileUsesTabs = false;
 };
 
 class TextDocument : public Document {
@@ -72,7 +84,7 @@ public:
     void undo() override { m_editor->undo(); }
     void redo() override { m_editor->redo(); }
     void copy() override { m_editor->copy(); }
-    void zoom(int step) override { m_editor->zoomIn(step); }
+    void applySettings(const Settings &settings) override { m_editor->applySettings(settings); }
 
     // Правка в файле потеряет что-то кроме неё самой, например разнобой в концах строк.
     bool isLossy() const { return m_lossy; }

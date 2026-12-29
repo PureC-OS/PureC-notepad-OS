@@ -4,21 +4,27 @@
 
 #include "highlighter.h"
 
+#include "theme.h"
+
 enum BlockState { Normal = 0, InComment = 1, InTripleSingle = 2, InTripleDouble = 3 };
 
-static QTextCharFormat colored(QRgb color)
-{
-    QTextCharFormat format;
-    format.setForeground(QColor(color));
-    return format;
-}
-
-Highlighter::Highlighter(QTextDocument *document)
-    : QSyntaxHighlighter(document), m_keyword(colored(0xffcba6f7)), m_type(colored(0xfff9e2af)),
-      m_string(colored(0xffa6e3a1)), m_number(colored(0xfffab387)), m_comment(colored(0xff7f849c)),
-      m_directive(colored(0xfff38ba8)), m_function(colored(0xff89b4fa))
+Highlighter::Highlighter(QTextDocument *document) : QSyntaxHighlighter(document)
 {
     m_comment.setFontItalic(true);
+    applyTheme();
+}
+
+void Highlighter::applyTheme()
+{
+    const Theme &theme = Theme::current();
+    m_keyword.setForeground(theme.keyword);
+    m_type.setForeground(theme.type);
+    m_string.setForeground(theme.string);
+    m_number.setForeground(theme.number);
+    m_comment.setForeground(theme.comment);
+    m_directive.setForeground(theme.directive);
+    m_function.setForeground(theme.function);
+    rehighlight();
 }
 
 void Highlighter::setLanguage(const Language &language)

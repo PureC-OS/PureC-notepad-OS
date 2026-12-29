@@ -7,8 +7,10 @@
 #include "editor.h"
 #include "findbar.h"
 #include "hexview.h"
+#include "symbolpicker.h"
+#include "theme.h"
 
-#include <QActionGroup>
+#include <QApplication>
 #include <QCloseEvent>
 #include <QDir>
 #include <QDockWidget>
@@ -22,8 +24,13 @@
 #include <QSettings>
 #include <QStatusBar>
 #include <QTabWidget>
+#include <QTextBlock>
 #include <QTreeView>
 #include <QVBoxLayout>
+
+#include <algorithm>
+#include <tuple>
+#include <utility>
 
 MainWindow::MainWindow() : m_tabs(new QTabWidget), m_findBar(new FindBar), m_status(new QLabel)
 {
@@ -43,6 +50,20 @@ MainWindow::MainWindow() : m_tabs(new QTabWidget), m_findBar(new FindBar), m_sta
 
     buildFileTree();
     buildMenus();
+    applySettings(Settings::load());
+
+    m_autosave.setSingleShot(true);
+    connect(&m_autosave, &QTimer::timeout, this, &MainWindow::autosave);
+    // Ушли в другое окно, скорее всего собирать. Там должен лежать уже свежий файл.
+    connect(qApp, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+        if (state != Qt::ApplicationActive)
+            autosave();
+    });
+    connect(&m_index, &ProjectIndex::ready, this, [this] {
+        statusBar()->clearMessage();
+        if (const auto action = std::exchange(m_pending, nullptr))
+            (this->*action)();
+    });
 
     connect(m_tabs, &QTabWidget::tabCloseRequested, this, &MainWindow::closeTab);
     connect(m_tabs, &QTabWidget::currentChanged, this, [this] {
@@ -85,6 +106,7 @@ void MainWindow::buildFileTree()
     auto *model = new QFileSystemModel(dock);
     model->setFilter(QDir::AllEntries | QDir::Hidden | QDir::NoDotAndDotDot);
     model->setRootPath(QDir::currentPath());
+    m_index.setRoot(QDir::currentPath());
     auto *tree = new QTreeView;
     tree->setModel(model);
     tree->setRootIndex(model->index(QDir::currentPath()));
@@ -103,8 +125,11 @@ void MainWindow::buildFileTree()
     view->addAction(dock->toggleViewAction());
     view->addAction(tr("Open folder..."), this, [this, model, tree] {
         const QString path = QFileDialog::getExistingDirectory(this, tr("Open folder"), model->rootPath());
-        if (!path.isEmpty())
-            tree->setRootIndex(model->setRootPath(path));
+        if (path.isEmpty())
+            return;
+        tree->setRootIndex(model->setRootPath(path));
+        m_pending = nullptr;
+        m_index.setRoot(path);
     });
 }
 
@@ -147,6 +172,8 @@ void MainWindow::buildMenus()
             saveAs(document);
     });
     file->addSeparator();
+    file->addAction(tr("Settings..."), QKeySequence(Qt::CTRL | Qt::Key_Comma), this, &MainWindow::openSettings);
+    file->addSeparator();
     file->addAction(tr("Close tab"), QKeySequence(Qt::CTRL | Qt::Key_W), this, [this] { closeTab(m_tabs->currentIndex()); });
     file->addAction(tr("Quit"), QKeySequence(Qt::CTRL | Qt::Key_Q), this, &QWidget::close);
 
@@ -188,6 +215,15 @@ void MainWindow::buildMenus()
     search->addAction(tr("Find previous"), QKeySequence(Qt::SHIFT | Qt::Key_F3), this, [this] { find(false); });
     search->addAction(tr("Go to line or offset..."), QKeySequence(Qt::CTRL | Qt::Key_G), this, &MainWindow::goTo);
 
+    auto *go = new QMenu(tr("&Go"), this);
+    menuBar()->insertMenu(view->menuAction(), go);
+    go->addAction(tr("Definition"), QKeySequence(Qt::Key_F12), this, &MainWindow::goToDefinition);
+    go->addAction(tr("Symbol in file..."), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_O), this, &MainWindow::showFileSymbols);
+    go->addAction(tr("Symbol in folder..."), QKeySequence(Qt::CTRL | Qt::Key_T), this, &MainWindow::showProjectSymbols);
+    go->addSeparator();
+    go->addAction(tr("Back"), QKeySequence(Qt::ALT | Qt::Key_Left), this, &MainWindow::goBack);
+    go->addAction(tr("Forward"), QKeySequence(Qt::ALT | Qt::Key_Right), this, &MainWindow::goForward);
+
     m_hex = view->addAction(tr("Hex"), QKeySequence(Qt::Key_F4), this, &MainWindow::toggleHex);
     m_hex->setCheckable(true);
     m_binary = view->addAction(tr("Bits instead of hex"), QKeySequence(Qt::Key_F6), this, [this] {
@@ -196,19 +232,15 @@ void MainWindow::buildMenus()
     });
     m_binary->setCheckable(true);
     m_wrap = view->addAction(tr("Word wrap"), QKeySequence(Qt::ALT | Qt::Key_Z), this, [this] {
-        if (TextDocument *document = currentText())
-            document->editor()->setLineWrapMode(m_wrap->isChecked() ? QPlainTextEdit::WidgetWidth : QPlainTextEdit::NoWrap);
+        Settings settings = m_settings;
+        settings.wordWrap = m_wrap->isChecked();
+        applySettings(settings);
+        settings.store();
     });
     m_wrap->setCheckable(true);
     view->addSeparator();
-    const auto zoom = [this](int step) {
-        return [this, step] {
-            if (Document *document = current())
-                document->zoom(step);
-        };
-    };
-    view->addAction(tr("Zoom in"), QKeySequence(Qt::CTRL | Qt::Key_Equal), this, zoom(1));
-    view->addAction(tr("Zoom out"), QKeySequence(Qt::CTRL | Qt::Key_Minus), this, zoom(-1));
+    view->addAction(tr("Zoom in"), QKeySequence(Qt::CTRL | Qt::Key_Equal), this, [this] { changeFontSize(1); });
+    view->addAction(tr("Zoom out"), QKeySequence(Qt::CTRL | Qt::Key_Minus), this, [this] { changeFontSize(-1); });
 
     QMenu *encoding = menuBar()->addMenu(tr("E&ncoding"));
     const auto convert = [this](auto change) {
@@ -254,6 +286,13 @@ void MainWindow::addDocument(Document *document)
         if (document == current())
             m_status->setText(document->status());
     });
+    connect(document, &Document::edited, this, [this] {
+        if (m_settings.autosave)
+            m_autosave.start(m_settings.autosaveSeconds * 1000);
+    });
+    if (auto *text = qobject_cast<TextDocument *>(document))
+        connect(text->editor(), &CodeEditor::definitionRequested, this, &MainWindow::goToDefinition);
+    document->applySettings(m_settings);
     m_tabs->setCurrentIndex(m_tabs->addTab(document, document->title()));
     refresh(document);
     document->setFocus();
@@ -290,13 +329,10 @@ void MainWindow::refreshCurrent()
     setWindowTitle(document ? QStringLiteral("%1%2 - Notepad").arg(document->title(), document->isModified() ? QStringLiteral(" *") : QString())
                             : QStringLiteral("Notepad"));
     auto *hex = qobject_cast<HexDocument *>(document);
-    TextDocument *text = currentText();
     m_hex->setChecked(hex);
     m_hex->setEnabled(document);
     m_binary->setEnabled(hex);
     m_binary->setChecked(hex && hex->view()->isBinary());
-    m_wrap->setEnabled(text);
-    m_wrap->setChecked(text && text->editor()->lineWrapMode() != QPlainTextEdit::NoWrap);
 }
 
 void MainWindow::showError(const QString &title, const QString &text)
@@ -319,24 +355,24 @@ void MainWindow::remember(const QString &path)
     settings.setValue(QStringLiteral("recent"), recent.mid(0, 15));
 }
 
-void MainWindow::openPath(const QString &path)
+Document *MainWindow::openPath(const QString &path)
 {
     const QFileInfo info(path);
     const QString full = info.absoluteFilePath();
     for (int i = 0; i < m_tabs->count(); ++i) {
         if (documentAt(i)->path() == full) {
             m_tabs->setCurrentIndex(i);
-            return;
+            return documentAt(i);
         }
     }
     if (info.isDir()) {
         showError(tr("Cannot open"), tr("%1 is a folder.").arg(full));
-        return;
+        return nullptr;
     }
     QFile file(full);
     if (!file.open(QIODevice::ReadOnly)) {
         showError(tr("Cannot open"), QStringLiteral("%1\n%2").arg(full, file.errorString()));
-        return;
+        return nullptr;
     }
     // Двоичному файлу в текстовом поле делать нечего: одно сохранение, и ему конец.
     const bool binary = looksBinary(file.read(64 * 1024));
@@ -346,7 +382,7 @@ void MainWindow::openPath(const QString &path)
     if (!document->load(full, &error)) {
         delete document;
         showError(tr("Cannot open"), QStringLiteral("%1\n%2").arg(full, error));
-        return;
+        return nullptr;
     }
     // Пустую нетронутую вкладку занимаем, а не плодим рядом вторую.
     Document *blank = m_tabs->count() == 1 ? current() : nullptr;
@@ -355,6 +391,7 @@ void MainWindow::openPath(const QString &path)
     else
         addDocument(document);
     remember(full);
+    return document;
 }
 
 void MainWindow::openDialog()
@@ -431,6 +468,8 @@ bool MainWindow::save(Document *document)
         showError(tr("Cannot save"), error);
         return false;
     }
+    if (auto *text = qobject_cast<TextDocument *>(document))
+        m_index.update(text->path(), symbolsOf(text));
     return true;
 }
 
@@ -460,6 +499,7 @@ bool MainWindow::confirmClose(Document *document)
 
 void MainWindow::closeTab(int index)
 {
+    autosave();
     Document *document = documentAt(index);
     if (!document || !confirmClose(document))
         return;
@@ -471,6 +511,7 @@ void MainWindow::closeTab(int index)
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    autosave();
     for (int i = 0; i < m_tabs->count(); ++i) {
         if (!confirmClose(documentAt(i))) {
             event->ignore();
@@ -491,6 +532,8 @@ void MainWindow::closeEvent(QCloseEvent *event)
 
 void MainWindow::restoreSession()
 {
+    if (!m_settings.restoreSession)
+        return;
     const QStringList session = QSettings().value(QStringLiteral("session")).toStringList();
     for (const QString &path : session) {
         // Файл могли удалить. Ругаться об этом при каждом запуске не надо.
@@ -512,4 +555,239 @@ void MainWindow::dropEvent(QDropEvent *event)
         if (url.isLocalFile())
             openPath(url.toLocalFile());
     }
+}
+
+void MainWindow::applySettings(const Settings &settings)
+{
+    m_settings = settings;
+    Theme::setCurrent(settings.theme);
+    QApplication::setPalette(Theme::current().palette());
+    m_wrap->setChecked(settings.wordWrap);
+    for (int i = 0; i < m_tabs->count(); ++i)
+        documentAt(i)->applySettings(settings);
+    if (!settings.autosave)
+        m_autosave.stop();
+}
+
+void MainWindow::openSettings()
+{
+    const Settings before = m_settings;
+    SettingsDialog dialog(before, this);
+    connect(&dialog, &SettingsDialog::previewed, this, [this, &dialog, before] {
+        Settings preview = before;
+        preview.theme = dialog.settings().theme;
+        preview.fontSize = dialog.settings().fontSize;
+        applySettings(preview);
+    });
+    if (dialog.exec() != QDialog::Accepted) {
+        applySettings(before);
+        return;
+    }
+    applySettings(dialog.settings());
+    m_settings.store();
+    // Включили только что, а правки уже накопились.
+    autosave();
+}
+
+void MainWindow::changeFontSize(int step)
+{
+    Settings settings = m_settings;
+    settings.fontSize = qBound(6, settings.fontSize + step, 72);
+    applySettings(settings);
+    settings.store();
+}
+
+void MainWindow::autosave()
+{
+    m_autosave.stop();
+    if (!m_settings.autosave)
+        return;
+    for (int i = 0; i < m_tabs->count(); ++i) {
+        // Hex сюда не пускаем: полбайта, записанные в чужой бинарник без спроса, это уже не помощь.
+        auto *document = qobject_cast<TextDocument *>(m_tabs->widget(i));
+        if (!document || !document->isModified() || document->path().isEmpty())
+            continue;
+        // Всё, где нужен ответ человека, молча не решаем. Ctrl+S спросит как обычно.
+        if (document->isLossy() || document->changedOnDisk()) {
+            statusBar()->showMessage(tr("%1 was not saved automatically, press Ctrl+S").arg(document->title()), 5000);
+            continue;
+        }
+        QString error;
+        if (document->save(document->path(), &error))
+            m_index.update(document->path(), symbolsOf(document));
+        else
+            statusBar()->showMessage(tr("Autosave failed, %1: %2").arg(document->title(), error), 5000);
+    }
+}
+
+MainWindow::Place MainWindow::here() const
+{
+    TextDocument *document = currentText();
+    if (!document || document->path().isEmpty())
+        return {};
+    const QTextCursor cursor = document->editor()->textCursor();
+    return {document->path(), cursor.blockNumber() + 1, cursor.positionInBlock()};
+}
+
+void MainWindow::show(const Place &place)
+{
+    auto *document = qobject_cast<TextDocument *>(openPath(place.path));
+    if (!document)
+        return;
+    document->goTo(QString::number(place.line));
+    QTextCursor cursor = document->editor()->textCursor();
+    cursor.setPosition(cursor.position() + qMin(place.column, cursor.block().length() - 1));
+    document->editor()->setTextCursor(cursor);
+    document->setFocus();
+}
+
+void MainWindow::jump(const Place &place)
+{
+    const Place from = here();
+    if (!from.path.isEmpty())
+        m_back << from;
+    m_forward.clear();
+    show(place);
+}
+
+void MainWindow::goBack()
+{
+    if (m_back.isEmpty())
+        return;
+    const Place from = here();
+    if (!from.path.isEmpty())
+        m_forward << from;
+    show(m_back.takeLast());
+}
+
+void MainWindow::goForward()
+{
+    if (m_forward.isEmpty())
+        return;
+    const Place from = here();
+    if (!from.path.isEmpty())
+        m_back << from;
+    show(m_forward.takeLast());
+}
+
+QList<Symbol> MainWindow::symbolsOf(TextDocument *document) const
+{
+    return scanSymbols(document->editor()->rawText(), document->editor()->language(), document->path());
+}
+
+void MainWindow::waitForIndex(void (MainWindow::*action)())
+{
+    m_pending = action;
+    statusBar()->showMessage(tr("Reading the folder..."));
+    m_index.start();
+}
+
+void MainWindow::pickSymbol(const QString &title, const QList<Symbol> &symbols, bool showPath)
+{
+    SymbolPicker picker(title, symbols, showPath, this);
+    if (picker.exec() != QDialog::Accepted || picker.chosen().name.isEmpty())
+        return;
+    // У новой вкладки пути ещё нет, прыгаем прямо в ней.
+    if (picker.chosen().path.isEmpty())
+        currentText()->goTo(QString::number(picker.chosen().line));
+    else
+        jump({picker.chosen().path, picker.chosen().line, 0});
+}
+
+void MainWindow::showFileSymbols()
+{
+    if (TextDocument *document = currentText())
+        pickSymbol(tr("Symbols in %1").arg(document->title()), symbolsOf(document), false);
+}
+
+void MainWindow::showProjectSymbols()
+{
+    if (!m_index.isReady()) {
+        waitForIndex(&MainWindow::showProjectSymbols);
+        return;
+    }
+    QList<Symbol> symbols;
+    for (const QList<Symbol> &file : m_index.files())
+        symbols += file;
+    std::sort(symbols.begin(), symbols.end(), [](const Symbol &a, const Symbol &b) {
+        return std::tie(a.name, a.kind, a.path, a.line) < std::tie(b.name, b.kind, b.path, b.line);
+    });
+    pickSymbol(tr("Symbols in folder"), symbols, true);
+}
+
+bool MainWindow::openInclude(const QString &line)
+{
+    static const QRegularExpression include(QStringLiteral("^\\s*[#%]\\s*include\\s*[<\"]([^>\"]+)[>\"]"));
+    const auto match = include.match(line);
+    if (!match.hasMatch())
+        return false;
+    const QString name = match.captured(1);
+    // Сначала рядом с файлом, потом вверх по папкам вместе с их include/.
+    QDir folder = QFileInfo(currentText()->path()).dir();
+    do {
+        for (const QString &candidate : {folder.filePath(name), folder.filePath(QStringLiteral("include/") + name)}) {
+            if (QFileInfo(candidate).isFile()) {
+                jump({QDir::cleanPath(candidate), 1, 0});
+                return true;
+            }
+        }
+    } while (folder.cdUp());
+    if (!m_index.isReady()) {
+        waitForIndex(&MainWindow::goToDefinition);
+        return true;
+    }
+    const QStringList files = m_index.filesEndingWith(name);
+    const QString system = QStringLiteral("/usr/include/") + name;
+    if (!files.isEmpty())
+        jump({files.first(), 1, 0});
+    else if (QFileInfo(system).isFile())
+        jump({system, 1, 0});
+    else
+        statusBar()->showMessage(tr("%1 not found").arg(name), 4000);
+    return true;
+}
+
+void MainWindow::goToDefinition()
+{
+    TextDocument *document = currentText();
+    if (!document)
+        return;
+    const QTextCursor cursor = document->editor()->textCursor();
+    if (openInclude(cursor.block().text()))
+        return;
+    const QString word = document->editor()->wordUnderCursor();
+    if (word.isEmpty())
+        return;
+
+    // Стоим на самом определении, значит хотят увидеть остальные места.
+    const auto usable = [&](const Symbol &symbol) {
+        return symbol.name == word && !(symbol.path == document->path() && symbol.line == cursor.blockNumber() + 1);
+    };
+    QList<Symbol> definitions, declarations;
+    const auto sort = [&](const Symbol &symbol) {
+        if (usable(symbol))
+            (symbol.kind == Symbol::Declaration ? declarations : definitions) << symbol;
+    };
+    for (const Symbol &symbol : symbolsOf(document))
+        sort(symbol);
+    // Своё ближе чужого: static с тем же именем есть в каждом втором драйвере.
+    if (definitions.isEmpty()) {
+        if (!m_index.isReady()) {
+            waitForIndex(&MainWindow::goToDefinition);
+            return;
+        }
+        for (const Symbol &symbol : m_index.find(word)) {
+            if (symbol.path != document->path())
+                sort(symbol);
+        }
+    }
+    const QList<Symbol> &found = definitions.isEmpty() ? declarations : definitions;
+    if (found.isEmpty())
+        statusBar()->showMessage(tr("No definition of %1 in this folder").arg(word), 4000);
+    else if (found.size() == 1 && found.first().path.isEmpty())
+        document->goTo(QString::number(found.first().line));
+    else if (found.size() == 1)
+        jump({found.first().path, found.first().line, 0});
+    else
+        pickSymbol(tr("Definitions of %1").arg(word), found, true);
 }

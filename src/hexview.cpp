@@ -4,6 +4,8 @@
 
 #include "hexview.h"
 
+#include "theme.h"
+
 #include <QApplication>
 #include <QClipboard>
 #include <QKeyEvent>
@@ -167,11 +169,11 @@ void HexView::paintEvent(QPaintEvent *)
             painter.fillRect(QRectF(active.left(), active.bottom() - 2, active.width(), 2), palette().color(QPalette::Text));
         }
         // Нули гасим, иначе за ними не видно ничего полезного.
-        painter.setPen(m_edits.contains(offset) ? QColor(0xf3, 0x8b, 0xa8) : value == 0 ? dim : palette().color(QPalette::Text));
+        painter.setPen(m_edits.contains(offset) ? Theme::current().directive : value == 0 ? dim : palette().color(QPalette::Text));
         painter.drawText(QPointF(cell.left(), y + ascent),
                          QStringLiteral("%1").arg(uint(value), digits(), m_binary ? 2 : 16, QLatin1Char('0')).toUpper());
         const bool printable = value >= 0x20 && value < 0x7f;
-        painter.setPen(printable ? QColor(0xa6, 0xe3, 0xa1) : dim);
+        painter.setPen(printable ? Theme::current().string : dim);
         painter.drawText(QPointF(letter.left(), y + ascent), printable ? QString(QLatin1Char(char(value))) : QStringLiteral("."));
     }
 }
@@ -265,11 +267,12 @@ void HexView::copy()
     QApplication::clipboard()->setText(m_ascii ? QString::fromLatin1(data) : QString::fromLatin1(data.toHex(' ').toUpper()));
 }
 
-void HexView::zoom(int step)
+void HexView::applySettings(const Settings &settings)
 {
     QFont changed = font();
-    changed.setPointSizeF(qMax(5.0, changed.pointSizeF() + step));
+    changed.setPointSize(settings.fontSize);
     setFont(changed);
+    viewport()->update();
 }
 
 bool HexView::find(const QByteArray &needle, bool forward)

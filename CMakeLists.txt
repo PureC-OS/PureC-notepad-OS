@@ -18,8 +18,13 @@ add_executable(notepad
     src/hexview.cpp
     src/highlighter.cpp
     src/language.cpp
+    src/projectindex.cpp
     src/search.cpp
-    src/textformat.cpp)
+    src/settings.cpp
+    src/symbolpicker.cpp
+    src/symbols.cpp
+    src/textformat.cpp
+    src/theme.cpp)
 target_compile_definitions(notepad PRIVATE NOTEPAD_VERSION="${NOTEPAD_VERSION}" QT_NO_CAST_FROM_ASCII)
 target_compile_options(notepad PRIVATE -Wall -Wextra)
 target_link_libraries(notepad PRIVATE Qt6::Widgets)
