@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Notepad
+Exec=/usr/bin/notepad
+IconColor=0x89B4FA
+IconText=N+
+Type=Application

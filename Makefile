@@ -1,27 +1,16 @@
-CXX := x86_64-elf-g++
-LD := x86_64-elf-ld
-HOSTCXX := g++
-BIN := bin/notepad
-OBJDIR := build/obj
-SRCS := src/main.cpp src/str.cpp src/sys.cpp src/win.cpp src/docs.cpp src/files.cpp src/browser.cpp src/view.cpp src/input.cpp
-OBJS := $(SRCS:%.cpp=$(OBJDIR)/%.o)
-CXXFLAGS := -g -O1 -ffreestanding -fno-stack-protector -fno-pic -m64 -mno-red-zone -mcmodel=small -std=c++20 -fno-exceptions -fno-rtti -I. -Iinclude -Isys -Igui -MMD -MP
+# make   собрать под PureC OS
+DIST ?= $(abspath ../PureC-OS-Test-DIST)
+JOBS ?= $(shell nproc)
 
-all: $(BIN)
+.PHONY: all clean
 
-$(BIN): $(OBJS) linker.ld
-	mkdir -p $(dir $@)
-	$(LD) -T linker.ld -o $@ $(OBJS)
+all: build/purec/build.ninja
+	cmake --build build/purec -j $(JOBS)
 
-$(OBJDIR)/%.o: %.cpp
-	mkdir -p $(dir $@)
-	$(CXX) $(CXXFLAGS) -c $< -o $@
+build/purec/build.ninja:
+	cmake -G Ninja -S . -B build/purec -DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_TOOLCHAIN_FILE=$(DIST)/mk/sysroot/toolchain-dyn.cmake \
+		-DQT_HOST_PATH=/usr -DQT_HOST_PATH_CMAKE_DIR=/usr/lib/cmake
 
-test: build/host_test
-	build/host_test
-
-build/host_test: test/host_test.cpp src/docs.cpp src/str.cpp
-	mkdir -p build
-	$(HOSTCXX) -std=c++20 -Iinclude -I. test/host_test.cpp src/docs.cpp src/str.cpp -o $@
-
--include $(OBJS:.o=.d)
+clean:
+	rm -rf build
