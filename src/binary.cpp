@@ -64,16 +64,20 @@ QString readable(const QByteArray &name)
     return QString::fromUtf8(name);
 }
 
-QByteArray readText(const Binary::Read &read, qint64 offset)
+QByteArray readText(const Binary::Read &read, qint64 offset, qint64 *left)
 {
+    constexpr qint64 longestName = 64 * 1024;
     QByteArray text;
-    while (offset >= 0) {
-        const QByteArray part = read(offset, 256);
+    while (offset >= 0 && *left > 0 && text.size() < longestName) {
+        const QByteArray part = read(offset, qMin<qint64>(256, *left));
         const qsizetype end = part.indexOf('\0');
+        const qsizetype used = end >= 0 ? end : part.size();
+        text += part.first(used);
+        // Пустое имя тоже стоит чтения.
+        *left -= used + 1;
         if (end >= 0 || part.isEmpty())
-            return text + part.left(qMax<qsizetype>(0, end));
-        text += part;
-        offset += part.size();
+            break;
+        offset += used;
     }
     return text;
 }
@@ -117,6 +121,7 @@ Binary Binary::parse(const Read &read, qint64 size)
 
 void Binary::parseElf(const Read &read, qint64 size)
 {
+    qint64 textLeft = size;
     const QByteArray raw = read(0, 64);
     if (raw.size() < 52 || (raw[4] != 1 && raw[4] != 2) || (raw[5] != 1 && raw[5] != 2))
         return;
@@ -152,7 +157,7 @@ void Binary::parseElf(const Read &read, qint64 size)
                 dynamic = offset;
                 dynamicSize = qint64(length);
             } else if (kind == 3) {
-                info << qMakePair(QStringLiteral("Loader"), QString::fromUtf8(readText(read, offset)));
+                info << qMakePair(QStringLiteral("Loader"), QString::fromUtf8(readText(read, offset, &textLeft)));
             }
         }
     }
@@ -285,6 +290,7 @@ void Binary::parseElf(const Read &read, qint64 size)
 
 void Binary::parsePe(const Read &read, qint64 size)
 {
+    qint64 textLeft = size;
     const qint64 start = Fields(read(0x3c, 4)).u32(0);
     const Fields header(read(start, 24));
     if (header.size() < 24 || header.u32(0) != 0x4550)
@@ -352,7 +358,7 @@ void Binary::parsePe(const Read &read, qint64 size)
             const quint32 function = functions.u32(qint64(ordinals.u16(qint64(i) * 2)) * 4);
             // Адрес внутри самой таблицы экспорта это не код, а отсылка в другую DLL.
             const bool forwarded = function >= rva && function - rva < length;
-            symbols.append({readable(readText(read, at(texts.u32(qint64(i) * 4)))), base + function, at(function), 0,
+            symbols.append({readable(readText(read, at(texts.u32(qint64(i) * 4)), &textLeft)), base + function, at(function), 0,
                             forwarded ? QStringLiteral("export, forwarded") : QStringLiteral("export")});
         }
     }
@@ -363,7 +369,7 @@ void Binary::parsePe(const Read &read, qint64 size)
             const Fields entry(read(row, 20));
             if (entry.size() < 20 || entry.u32(12) == 0)
                 break;
-            const QString library = QString::fromUtf8(readText(read, at(entry.u32(12))));
+            const QString library = QString::fromUtf8(readText(read, at(entry.u32(12)), &textLeft));
             info << qMakePair(QStringLiteral("Library"), library);
             const quint32 lookup = entry.u32(0) ? entry.u32(0) : entry.u32(16);
             for (quint32 slot = 0; left-- > 0; ++slot) {
@@ -371,7 +377,7 @@ void Binary::parsePe(const Read &read, qint64 size)
                 if (value == 0)
                     break;
                 const bool byNumber = value >> (word * 8 - 1);
-                const QString name = byNumber ? QStringLiteral("#%1").arg(value & 0xffff) : readable(readText(read, at(quint32(value) + 2)));
+                const QString name = byNumber ? QStringLiteral("#%1").arg(value & 0xffff) : readable(readText(read, at(quint32(value) + 2), &textLeft));
                 symbols.append({name, base + entry.u32(16) + slot * word, -1, 0, QStringLiteral("import, ") + library});
                 slotNames.insert(symbols.last().address, name);
             }
