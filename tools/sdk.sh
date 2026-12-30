@@ -19,6 +19,7 @@ cp "${DIST}/bin/sysroot-dyn/usr/include/"{zlib,zconf}.h "${dist}/bin/sysroot-dyn
 cp -a "${lib}"/{libQt6*.so*,qt6} "${lib}"/lib{z,brotlicommon,brotlidec,expat,png16,jpeg,freetype,harfbuzz,fontconfig,icudata,icuuc,icui18n}.so* \
     "${dist}/bin/sysroot-dyn/usr/lib/"
 cp -r "${lib}/cmake/"Qt6* "${dist}/bin/sysroot-dyn/usr/lib/cmake/"
+cp -r "${DIST}/bin/sysroot-dyn/usr/mkspecs" "${dist}/bin/sysroot-dyn/usr/"
 cp -r "${root}/PureC-LibC/include" "${stage}/sdk/PureC-LibC/"
 cp -r "${root}/mk/pkg" "${stage}/sdk/mk/"
 cp "${root}/linker-userspace-pie-interp.ld" "${stage}/sdk/"
