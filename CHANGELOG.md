@@ -2,7 +2,7 @@
 
 New versions go on top. The release notes are taken from here: the section must be named `## VERSION`.
 
-## Next
+## 1.0.4
 
 - Tests that run on a real PureC OS kernel, and a CI that builds, tests, signs and releases the package.
 - The package is signed with its own key, `keys/notepad.pub`. The key is good for this package only.
@@ -15,6 +15,6 @@ New versions go on top. The release notes are taken from here: the section must 
 - Saving keeps the permissions of the file, it used to leave 600.
 - A broken `.exe` with endless names no longer hangs the parser.
 
-## 1.0.4
+## 1.0.3
 
 - Last release of the old notepad, before the rewrite.
