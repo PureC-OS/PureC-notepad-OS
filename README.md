@@ -48,6 +48,10 @@ make
 
 It builds only for PureC OS and needs the Qt sysroot from PureC-OS-Test-DIST. The result is in `build/purec/notepad`.
 
+## Tests and releases
+
+`make tests` builds `build/purec/notepad-tests`, it runs on PureC OS only. CI builds the package, boots PureC OS in QEMU and runs the tests there. After a push to `main` with a new number in `VERSION` and a matching section in `CHANGELOG.md` it signs the package and makes a release. `keys/notepad.pub` is the public key.
+
 ## Plans
 
 Call graphs.
