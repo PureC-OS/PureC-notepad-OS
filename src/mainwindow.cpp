@@ -226,13 +226,10 @@ void MainWindow::buildMenus()
 
     m_hex = view->addAction(tr("Hex"), QKeySequence(Qt::Key_F4), this, &MainWindow::toggleHex);
     m_hex->setCheckable(true);
-    m_disasm = view->addAction(tr("Disassembly"), QKeySequence(Qt::Key_F5), this, [this] {
-        auto *document = qobject_cast<HexDocument *>(current());
-        if (document && !document->setDisassembly(!document->isDisassembly()))
-            statusBar()->showMessage(tr("No code to show in this file"), 4000);
-        refreshCurrent();
-    });
+    m_disasm = view->addAction(tr("Disassembly"), QKeySequence(Qt::Key_F5), this, [this] { toggleCode(HexDocument::Assembly); });
     m_disasm->setCheckable(true);
+    m_pseudo = view->addAction(tr("Pseudo-C"), QKeySequence(Qt::Key_F7), this, [this] { toggleCode(HexDocument::PseudoC); });
+    m_pseudo->setCheckable(true);
     m_binary = view->addAction(tr("Bits instead of hex"), QKeySequence(Qt::Key_F6), this, [this] {
         if (auto *document = qobject_cast<HexDocument *>(current()))
             document->view()->setBinary(m_binary->isChecked());
@@ -339,7 +336,9 @@ void MainWindow::refreshCurrent()
     m_hex->setChecked(hex);
     m_hex->setEnabled(document);
     m_disasm->setEnabled(hex && hex->canDisassemble());
-    m_disasm->setChecked(hex && hex->isDisassembly());
+    m_disasm->setChecked(hex && hex->mode() == HexDocument::Assembly);
+    m_pseudo->setEnabled(hex && hex->canDisassemble());
+    m_pseudo->setChecked(hex && hex->mode() == HexDocument::PseudoC);
     m_binary->setEnabled(hex);
     m_binary->setChecked(hex && hex->view()->isBinary());
 }
@@ -433,6 +432,14 @@ void MainWindow::toggleHex()
         return;
     }
     replaceDocument(document, fresh);
+}
+
+void MainWindow::toggleCode(HexDocument::Mode mode)
+{
+    auto *document = qobject_cast<HexDocument *>(current());
+    if (document && !document->setMode(document->mode() == mode ? HexDocument::Bytes : mode))
+        statusBar()->showMessage(document->problem(), 5000);
+    refreshCurrent();
 }
 
 void MainWindow::goTo()
@@ -766,6 +773,10 @@ bool MainWindow::openInclude(const QString &line)
 
 void MainWindow::goToDefinition()
 {
+    if (auto *document = qobject_cast<HexDocument *>(current())) {
+        document->goToDefinition();
+        return;
+    }
     TextDocument *document = currentText();
     if (!document)
         return;

@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "hexview.h"
 #include "projectindex.h"
 #include "settings.h"
 
@@ -51,6 +52,7 @@ private:
     void replaceDocument(Document *old, Document *fresh);
     void openDialog();
     void toggleHex();
+    void toggleCode(HexDocument::Mode mode);
     void goTo();
     bool save(Document *document);
     bool saveAs(Document *document);
@@ -84,7 +86,7 @@ private:
     FindBar *m_findBar;
     QLabel *m_status;
     QMenu *m_recent = nullptr;
-    QAction *m_wrap = nullptr, *m_hex = nullptr, *m_binary = nullptr, *m_disasm = nullptr;
+    QAction *m_wrap = nullptr, *m_hex = nullptr, *m_binary = nullptr, *m_disasm = nullptr, *m_pseudo = nullptr;
     Settings m_settings;
     QTimer m_autosave;
     ProjectIndex m_index;

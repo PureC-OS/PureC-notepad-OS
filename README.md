@@ -14,6 +14,7 @@ Text and hex editor for PureC OS. C++20 and Qt 6.
 - Hex editor that does not load the whole file into memory. Can show bits instead of hex.
 - ELF and PE: sections, symbols, strings, imports and the entry point, a click jumps to the bytes.
 - Disassembler for x86, x86-64 and ARM64: function names, strings, jump arrows, links. Uses Capstone, see `third_party/capstone`.
+- Pseudo-C for whole functions, made by the Ghidra decompiler, see `third_party/ghidra`.
 - Binary files open in hex on their own.
 
 ## Keys
@@ -32,6 +33,7 @@ Text and hex editor for PureC OS. C++20 and Qt 6.
 | F4 | Switch between text and hex |
 | F5 | Disassembly |
 | Enter or double click in disassembly | Follow the call, jump or data |
+| F7 | Pseudo-C, F12 or Ctrl+click opens the called function |
 | F6 | Bits instead of hex |
 | Alt+Z | Word wrap |
 | Tab in hex | Switch between bytes and letters |
@@ -48,4 +50,4 @@ The result is in `build/purec/notepad`.
 
 ## Plans
 
-Pseudo-C, call graphs.
+Call graphs.

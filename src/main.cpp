@@ -2,12 +2,16 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Запуск, шрифт и разбор командной строки.
 
+#include "decompiler.h"
 #include "mainwindow.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QFontDatabase>
+#include <QSettings>
 #include <QStyleFactory>
+
+#include <cstdlib>
 
 int main(int argc, char **argv)
 {
@@ -43,5 +47,11 @@ int main(int argc, char **argv)
         window.openPath(file);
     if (window.documentCount() == 0)
         window.newFile();
-    return QApplication::exec();
+    const int code = QApplication::exec();
+    // Декомпилятор увяз в огромной функции. Ждать его незачем, а обычный выход упал бы: поток ещё работает.
+    if (!Decompiler::shutdown()) {
+        QSettings().sync();
+        std::_Exit(code);
+    }
+    return code;
 }

@@ -12,7 +12,9 @@
 #include <QMap>
 
 class BinaryPanel;
+class CodeEditor;
 class DisasmView;
+class Program;
 class QLabel;
 class QStackedWidget;
 
@@ -92,9 +94,13 @@ public:
     explicit HexDocument(QWidget *parent = nullptr);
 
     HexView *view() const { return m_view; }
-    bool isDisassembly() const;
-    // Показать код там же, где стоит курсор. Если там не код, идём к точке входа.
-    bool setDisassembly(bool on);
+    enum Mode { Bytes, Assembly, PseudoC };
+    Mode mode() const { return m_mode; }
+    // Показать то же место другими глазами. Если там не код, идём к точке входа.
+    // false: показать нечего, причина в problem().
+    bool setMode(Mode mode);
+    QString problem() const { return m_problem; }
+    void goToDefinition();
     bool canDisassemble() const { return m_binary.arch != Binary::Unknown; }
     void goBack();
     void goForward();
@@ -104,8 +110,8 @@ public:
     bool isModified() const override { return m_view->isModified(); }
     bool isHex() const override { return true; }
     QString status() const override;
-    QString selectedText() const override { return {}; }
-    void setQuery(const SearchQuery &query) override { m_needle = query.bytes(); }
+    QString selectedText() const override;
+    void setQuery(const SearchQuery &query) override;
     bool find(bool forward) override;
     void goTo(const QString &where) override;
     void undo() override;
@@ -119,7 +125,9 @@ private:
     // Прыжок с записью в историю. В режиме кода данные всё равно открываем в hex.
     void jump(qint64 offset, qint64 size);
     void showAt(qint64 offset, qint64 size);
-    void syncDisassembly();
+    // Вид на место курсора после прыжка, поиска или отмены.
+    void sync();
+    bool decompile(qint64 offset);
 
     HexView *m_view;
     BinaryPanel *m_panel;
@@ -127,7 +135,13 @@ private:
     QStackedWidget *m_stack;
     QList<qint64> m_back, m_forward;
     // Из кода ушли по ссылке в данные: "назад" должно вернуть именно в код.
-    bool m_leftDisassembly = false;
+    Mode m_leftMode = Bytes;
+    Mode m_mode = Bytes;
+    QString m_problem;
+    CodeEditor *m_code;
+    std::shared_ptr<Program> m_program;
+    quint64 m_ticket = 0;
+    quint64 m_function = 0;
     Binary m_binary;
     QLabel *m_inspector;
     QByteArray m_needle;

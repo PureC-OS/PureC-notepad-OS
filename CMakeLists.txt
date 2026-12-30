@@ -15,6 +15,8 @@ set(BUILD_SHARED_LIBS OFF)
 set(BUILD_STATIC_LIBS ON)
 add_subdirectory(third_party/capstone EXCLUDE_FROM_ALL)
 
+add_subdirectory(third_party/ghidra EXCLUDE_FROM_ALL)
+
 # После Capstone: ему Qt ни к чему.
 set(CMAKE_AUTOMOC ON)
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
@@ -24,6 +26,7 @@ add_executable(notepad
     src/binarypanel.cpp
     src/main.cpp
     src/mainwindow.cpp
+    src/decompiler.cpp
     src/disasmview.cpp
     src/disassembler.cpp
     src/document.h
@@ -41,6 +44,9 @@ add_executable(notepad
     src/theme.cpp)
 target_compile_definitions(notepad PRIVATE NOTEPAD_VERSION="${NOTEPAD_VERSION}" QT_NO_CAST_FROM_ASCII)
 target_compile_options(notepad PRIVATE -Wall -Wextra)
-target_link_libraries(notepad PRIVATE Qt6::Widgets capstone)
+target_link_libraries(notepad PRIVATE Qt6::Widgets capstone ghidra_decompiler)
 
 qt_add_resources(notepad fonts PREFIX "/" FILES fonts/DejaVuSansMono.ttf fonts/DejaVuSansMono-Bold.ttf)
+
+file(GLOB SLEIGH_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS third_party/ghidra/languages/*)
+qt_add_resources(notepad sleigh PREFIX "/sleigh" BASE third_party/ghidra/languages FILES ${SLEIGH_FILES})

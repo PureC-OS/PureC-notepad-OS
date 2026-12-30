@@ -5,7 +5,9 @@
 #include "hexview.h"
 
 #include "binarypanel.h"
+#include "decompiler.h"
 #include "disasmview.h"
+#include "editor.h"
 #include "theme.h"
 
 #include <QApplication>
@@ -433,6 +435,15 @@ HexDocument::HexDocument(QWidget *parent) : Document(parent), m_view(new HexView
     splitter->addWidget(m_panel);
     m_stack->addWidget(m_view);
     m_stack->addWidget(m_disasm);
+    m_code = new CodeEditor;
+    m_code->setReadOnly(true);
+    m_code->setLanguage(Language::forFile(QStringLiteral("pseudo.c"), {}));
+    m_stack->addWidget(m_code);
+    connect(m_code, &CodeEditor::definitionRequested, this, &HexDocument::goToDefinition);
+    connect(Decompiler::instance(), &Decompiler::finished, this, [this](const Program *program, quint64 ticket, const QString &code) {
+        if (program == m_program.get() && ticket == m_ticket)
+            m_code->setPlainText(code);
+    });
     splitter->addWidget(m_stack);
     splitter->setStretchFactor(1, 1);
     splitter->setSizes({380, 800});
@@ -458,6 +469,9 @@ HexDocument::HexDocument(QWidget *parent) : Document(parent), m_view(new HexView
     });
     connect(m_view, &HexView::edited, this, [this] {
         m_disasm->invalidate();
+        // Снимок файла устарел вместе со всем, что из него вывели.
+        m_program.reset();
+        m_function = 0;
         updateInspector();
         emit modifiedChanged();
     });
@@ -491,17 +505,15 @@ void HexDocument::inspectBinary()
     m_disasm->setBinary(&m_binary, read);
     if (m_binary.isValid())
         m_panel->setBinary(m_binary, read);
-    syncDisassembly();
+    m_program.reset();
+    m_function = 0;
+    sync();
 }
 
-bool HexDocument::isDisassembly() const
+bool HexDocument::setMode(Mode mode)
 {
-    return m_stack->currentWidget() == m_disasm;
-}
-
-bool HexDocument::setDisassembly(bool on)
-{
-    if (on) {
+    m_problem.clear();
+    if (mode != Bytes) {
         const BinaryItem *here = m_binary.section(m_view->cursor());
         qint64 offset = here && here->isCode() ? m_view->cursor() : m_binary.toOffset(m_binary.entry);
         // У .o и у библиотек точки входа нет, берём первую секцию с кодом.
@@ -512,33 +524,71 @@ bool HexDocument::setDisassembly(bool on)
             if (section.isCode() && section.offset >= 0 && section.size > 0)
                 offset = section.offset;
         }
-        if (!m_disasm->showAt(offset))
+        if (mode == Assembly ? !m_disasm->showAt(offset) : !decompile(offset)) {
+            if (m_problem.isEmpty())
+                m_problem = tr("No code to show in this file");
             return false;
+        }
     }
-    m_stack->setCurrentWidget(on ? static_cast<QWidget *>(m_disasm) : m_view);
+    m_mode = mode;
+    m_stack->setCurrentWidget(mode == Bytes ? static_cast<QWidget *>(m_view) : mode == Assembly ? static_cast<QWidget *>(m_disasm) : m_code);
     m_stack->setFocusProxy(m_stack->currentWidget());
     m_stack->currentWidget()->setFocus();
     emit statusChanged();
     return true;
 }
 
-void HexDocument::syncDisassembly()
+bool HexDocument::decompile(qint64 offset)
 {
-    if (isDisassembly() && !m_disasm->showAt(m_view->cursor()))
-        setDisassembly(false);
+    m_problem = Program::unsupported(m_binary);
+    quint64 address = 0;
+    const BinaryItem *section = m_binary.section(offset);
+    if (!m_problem.isEmpty() || !section || !section->isCode() || !m_binary.toAddress(offset, &address))
+        return false;
+    if (!m_program)
+        m_program = std::make_shared<Program>(m_binary, m_view->read(0, m_view->size()));
+    const quint64 start = m_program->functionStart(address);
+    if (start == m_function)
+        return true;
+    m_function = start;
+    const QString name = m_program->functions.value(start, QStringLiteral("0x") + QString::number(start, 16));
+    m_code->setPlainText(tr("// Decompiling %1...\n").arg(name));
+    Decompiler::instance()->request(m_program, start, ++m_ticket);
+    return true;
+}
+
+void HexDocument::goToDefinition()
+{
+    if (m_mode != PseudoC || !m_program)
+        return;
+    const quint64 address = m_program->addressOf(m_code->wordUnderCursor());
+    const qint64 offset = address ? m_binary.toOffset(address) : -1;
+    if (offset >= 0)
+        jump(offset, 1);
+}
+
+void HexDocument::sync()
+{
+    const bool shown = m_mode == Bytes || (m_mode == Assembly ? m_disasm->showAt(m_view->cursor()) : decompile(m_view->cursor()));
+    if (!shown)
+        setMode(Bytes);
 }
 
 void HexDocument::showAt(qint64 offset, qint64 size)
 {
-    if (isDisassembly() && m_disasm->showAt(offset)) {
+    if (m_mode == Assembly && m_disasm->showAt(offset)) {
         m_disasm->setFocus();
         return;
     }
-    const bool leaving = isDisassembly();
-    m_leftDisassembly = leaving;
+    if (m_mode == PseudoC && decompile(offset)) {
+        m_view->moveTo(offset);
+        m_code->setFocus();
+        return;
+    }
+    m_leftMode = m_mode;
     m_view->jumpTo(offset, size);
-    if (leaving)
-        setDisassembly(false);
+    if (m_mode != Bytes)
+        setMode(Bytes);
     m_view->setFocus();
     emit statusChanged();
 }
@@ -559,8 +609,8 @@ void HexDocument::goBack()
     // Из данных, куда привела ссылка в коде, возвращаемся обратно в код.
     const BinaryItem *section = m_binary.section(offset);
     m_view->moveTo(offset);
-    if (section && section->isCode() && !isDisassembly() && m_leftDisassembly)
-        setDisassembly(true);
+    if (section && section->isCode() && m_mode == Bytes && m_leftMode != Bytes)
+        setMode(m_leftMode);
     showAt(offset, 1);
 }
 
@@ -572,29 +622,45 @@ void HexDocument::goForward()
     showAt(m_forward.takeLast(), 1);
 }
 
+QString HexDocument::selectedText() const
+{
+    const QString text = m_mode == PseudoC ? m_code->textCursor().selectedText() : QString();
+    return text.contains(QChar::ParagraphSeparator) ? QString() : text;
+}
+
+void HexDocument::setQuery(const SearchQuery &query)
+{
+    m_needle = query.bytes();
+    m_code->setQuery(query);
+}
+
 bool HexDocument::find(bool forward)
 {
+    if (m_mode == PseudoC)
+        return m_code->find(forward);
     if (!m_view->find(m_needle, forward))
         return false;
-    syncDisassembly();
+    sync();
     return true;
 }
 
 void HexDocument::undo()
 {
     m_view->undo();
-    syncDisassembly();
+    sync();
 }
 
 void HexDocument::redo()
 {
     m_view->redo();
-    syncDisassembly();
+    sync();
 }
 
 void HexDocument::copy()
 {
-    if (isDisassembly())
+    if (m_mode == PseudoC)
+        m_code->copy();
+    else if (m_mode == Assembly)
         m_disasm->copy();
     else
         m_view->copy();
@@ -604,6 +670,7 @@ void HexDocument::applySettings(const Settings &settings)
 {
     m_view->applySettings(settings);
     m_disasm->applySettings(settings);
+    m_code->applySettings(settings);
 }
 
 void HexDocument::updateInspector()
@@ -632,7 +699,7 @@ void HexDocument::updateInspector()
 QString HexDocument::status() const
 {
     QString text = tr("%1   |   offset 0x%2 (%3)   |   %4 bytes")
-                       .arg(isDisassembly() ? tr("Assembly") : tr("Hex"), QString::number(m_view->cursor(), 16).toUpper())
+                       .arg(m_mode == PseudoC ? tr("Pseudo-C") : m_mode == Assembly ? tr("Assembly") : tr("Hex"), QString::number(m_view->cursor(), 16).toUpper())
                        .arg(m_view->cursor())
                        .arg(m_view->size());
     quint64 address = 0;
