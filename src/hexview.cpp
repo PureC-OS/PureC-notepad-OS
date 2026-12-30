@@ -518,6 +518,7 @@ bool HexDocument::setDisassembly(bool on)
     m_stack->setCurrentWidget(on ? static_cast<QWidget *>(m_disasm) : m_view);
     m_stack->setFocusProxy(m_stack->currentWidget());
     m_stack->currentWidget()->setFocus();
+    emit statusChanged();
     return true;
 }
 

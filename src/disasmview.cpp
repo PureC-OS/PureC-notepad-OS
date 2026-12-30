@@ -189,7 +189,7 @@ QString DisasmView::nameOf(quint64 address) const
         const Instruction instruction = m_disassembler->decode(stub, at, address + quint64(at));
         if (instruction.jump && instruction.hasMemory) {
             const auto slot = m_binary->slotNames.constFind(instruction.memory);
-            return slot == m_binary->slotNames.constEnd() ? QString() : *slot + QStringLiteral("@plt");
+            return slot == m_binary->slotNames.constEnd() ? QString() : m_binary->format.startsWith(QStringLiteral("ELF")) ? *slot + QStringLiteral("@plt") : *slot;
         }
         at += instruction.size;
     }
