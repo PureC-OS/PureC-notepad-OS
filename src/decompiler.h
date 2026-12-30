@@ -25,6 +25,8 @@ public:
     QHash<QString, quint64> addresses;
     // Ячейка импорта и выдуманный адрес функции за ней.
     QHash<quint64, quint64> externals;
+    // То же для чужих переменных: адрес и имя.
+    QMap<quint64, QString> variables;
     // Последняя просьба этого документа. Те, что старше, считать уже незачем.
     std::atomic<quint64> latest{0};
 

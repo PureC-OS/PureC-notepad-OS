@@ -231,9 +231,15 @@ void Binary::parseElf(const Read &read, qint64 size)
                 name = QString::fromUtf8(names.text(list[owner].name));
             if (name.isEmpty())
                 continue;
-            if (type != 1)
+            // COPY: по этому адресу лежит сама переменная, а не ссылка на неё.
+            const quint64 relocation = wide ? kind & 0xffffffff : kind & 0xff;
+            const bool copy = arch == Arm64 ? relocation == 1024 : relocation == 5;
+            if (type != 1 && !copy) {
                 slotNames.insert(place, name);
-            else if (section.info < quint32(list.size()))
+                if ((table.number(row + (wide ? 4 : 12), 1) & 15) == 1)
+                    dataSlots.insert(place);
+            }
+            if (type == 1 && section.info < quint32(list.size()))
                 relocations.insert(list[section.info].offset + qint64(place), name);
         }
     }

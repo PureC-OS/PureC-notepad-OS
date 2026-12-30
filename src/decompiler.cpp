@@ -13,6 +13,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QRegularExpression>
 #include <QStandardPaths>
@@ -76,6 +77,14 @@ public:
         bool known = false;
         for (ghidra::int4 i = 0; i < size; ++i) {
             const quint64 at = address.getOffset() + quint64(i);
+            const int word = binary.arch == Binary::X86_32 ? 4 : 8;
+            const quint64 slot = at - at % quint64(word);
+            if (binary.dataSlots.contains(slot)) {
+                // Ячейку заполнит загрузчик. Подставляем то, что он туда впишет.
+                to[i] = ghidra::uint1(m_program.externals.value(slot) >> 8 * (at - slot));
+                known = true;
+                continue;
+            }
             const qint64 offset = binary.toOffset(at);
             if (offset >= 0 && offset < m_program.data.size()) {
                 to[i] = ghidra::uint1(m_program.data[offset]);
@@ -96,6 +105,8 @@ public:
             if (section.address && section.size > 0 && section.detail.startsWith(u'R') && !section.detail.contains(u'W'))
                 list.insertRange(m_space, section.address, section.address + quint64(section.size) - 1);
         }
+        for (const quint64 slot : m_program.binary.dataSlots)
+            list.insertRange(m_space, slot, slot + (m_program.binary.arch == Binary::X86_32 ? 3 : 7));
     }
 
     std::string getArchType() const override { return "default"; }
@@ -126,6 +137,7 @@ public:
         if (auto *c = dynamic_cast<ghidra::PrintC *>(print)) {
             c->setNULLPrinting(true);
             c->setInplaceOps(true);
+            c->setBraceFormatFunction(ghidra::Emit::next_line);
         }
         addSymbols();
         addPrototypes();
@@ -190,8 +202,13 @@ private:
         const auto at = [space](quint64 address) { return ghidra::Address(space, address); };
         for (auto it = m_program->functions.cbegin(); it != m_program->functions.cend(); ++it)
             attempt([&] { scope->addFunction(at(it.key()), it.value().toStdString()); });
-        for (auto it = m_program->externals.cbegin(); it != m_program->externals.cend(); ++it)
+        for (auto it = m_program->variables.cbegin(); it != m_program->variables.cend(); ++it)
+            attempt([&] { scope->addSymbol(it.value().toStdString(), types->getTypePointer(getDefaultCodeSpace()->getAddrSize(), types->getTypeVoid(), space->getWordSize()), at(it.key()), ghidra::Address()); });
+        for (auto it = m_program->externals.cbegin(); it != m_program->externals.cend(); ++it) {
+            if (m_program->variables.contains(it.value()))
+                continue;
             attempt([&] { scope->addExternalRef(at(it.key()), at(it.value()), m_program->functions.value(it.value()).toStdString()); });
+        }
         QSet<quint64> taken;
         for (const BinaryItem &symbol : m_program->binary.symbols) {
             if (symbol.detail != QStringLiteral("object") || symbol.address == 0 || symbol.size <= 0 || symbol.size > 0x10000000 || taken.contains(symbol.address))
@@ -241,6 +258,7 @@ public:
                 return error;
             if (m_program != program) {
                 m_architecture.reset();
+                m_known.clear();
                 m_program = program;
                 m_architecture = std::make_unique<Architecture>(program, target(program->binary));
                 m_architecture->prepare();
@@ -253,10 +271,9 @@ public:
                 m_architecture->nameFunction(at, name);
                 function = scope->addFunction(at, name)->getFunction();
             }
-            m_architecture->clearAnalysis(function);
-            ghidra::Action *action = m_architecture->allacts.getCurrent();
-            action->reset(*function);
-            action->perform(*function);
+            analyze(function);
+            if (learnCallees(function))
+                analyze(function);
             std::ostringstream out;
             m_architecture->print->setOutputStream(&out);
             m_architecture->print->docFunction(function);
@@ -271,10 +288,49 @@ public:
     }
 
 private:
+    void analyze(ghidra::Funcdata *function)
+    {
+        m_architecture->clearAnalysis(function);
+        ghidra::Action *action = m_architecture->allacts.getCurrent();
+        action->reset(*function);
+        action->perform(*function);
+    }
+
+    // Что за аргументы у своих функций, видно только внутри них. Заглядываем туда и считаем вызывающую заново.
+    // true, если узнали хоть что-то новое.
+    bool learnCallees(ghidra::Funcdata *function)
+    {
+        QList<ghidra::Funcdata *> callees;
+        for (ghidra::int4 i = 0; i < function->numCalls(); ++i) {
+            ghidra::Funcdata *callee = function->getCallSpecs(i)->getFuncdata();
+            if (callee && callee != function && !m_known.contains(callee) && !callees.contains(callee)
+                && !callee->getFuncProto().isInputLocked() && m_program->isCode(callee->getAddress().getOffset()))
+                callees << callee;
+        }
+        QElapsedTimer timer;
+        timer.start();
+        bool learned = false;
+        for (ghidra::Funcdata *callee : std::as_const(callees)) {
+            // Не всё сразу: у главной функции браузера вызовов сотни.
+            if (timer.elapsed() > 700)
+                break;
+            m_known.insert(callee);
+            try {
+                analyze(callee);
+                callee->getFuncProto().setInputLock(true);
+                learned = true;
+            } catch (const ghidra::LowlevelError &) {
+                m_architecture->clearAnalysis(callee);
+            }
+        }
+        return learned;
+    }
+
     // После сбоя посреди работы внутри может остаться что угодно, следующий раз начинаем начисто.
     QString failed(const QString &reason)
     {
         m_architecture.reset();
+        m_known.clear();
         m_program.reset();
         return QStringLiteral("// Could not decompile this function:\n// %1\n").arg(reason);
     }
@@ -312,6 +368,7 @@ private:
     bool m_started = false;
     std::shared_ptr<Program> m_program;
     std::unique_ptr<Architecture> m_architecture;
+    QSet<ghidra::Funcdata *> m_known;
 };
 
 QString shortName(const QString &name)
@@ -355,6 +412,8 @@ Program::Program(const Binary &source, const QByteArray &bytes) : binary(source)
     for (auto it = functions.cbegin(); it != functions.cend(); ++it)
         known.insert(it.value(), it.key());
     for (auto it = binary.slotNames.cbegin(); it != binary.slotNames.cend(); ++it) {
+        if (binary.dataSlots.contains(it.key()))
+            continue;
         const QString name = shortName(it.value());
         // Ячейка может вести и в свою же функцию, тогда выдумывать адрес не надо.
         auto place = known.constFind(name);
@@ -364,6 +423,11 @@ Program::Program(const Binary &source, const QByteArray &bytes) : binary(source)
             next += 16;
         }
         externals.insert(it.key(), place.value());
+    }
+    for (const quint64 slot : binary.dataSlots) {
+        variables.insert(next, binary.slotNames.value(slot));
+        externals.insert(slot, next);
+        next += 16;
     }
     addImportStubs();
     if (binary.entry && isCode(binary.entry) && !functions.contains(binary.entry))

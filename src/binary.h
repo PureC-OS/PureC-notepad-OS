@@ -8,6 +8,7 @@
 #include <QHash>
 #include <QList>
 #include <QPair>
+#include <QSet>
 #include <QString>
 
 #include <functional>
@@ -50,6 +51,8 @@ public:
     QList<BinaryItem> symbols;
     // Ячейки, куда загрузчик впишет адреса чужих функций: адрес ячейки и имя.
     QHash<quint64, QString> slotNames;
+    // Те из них, за которыми переменная, а не функция: stdout, environ.
+    QSet<quint64> dataSlots;
     // То же для .o, но по смещению в файле.
     QHash<qint64, QString> relocations;
 
