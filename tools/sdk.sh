@@ -15,6 +15,7 @@ cp -r "${DIST}/mk/"{sysroot,cross} "${dist}/mk/"
 cp -r "${DIST}/bin/cxx-stage-pic/include" "${dist}/bin/cxx-stage-pic/"
 cp -a "${DIST}/bin/lib/"{libpurec.so*,libm.so*,ld-purec.so.1,libc++.so.1,libc++abi.so.1,libunwind.so.1,crt0-pic.o} "${dist}/bin/lib/"
 cp -r "${DIST}/bin/sysroot-dyn/usr/include/qt6" "${dist}/bin/sysroot-dyn/usr/include/"
+cp "${DIST}/bin/sysroot-dyn/usr/include/"{zlib,zconf}.h "${dist}/bin/sysroot-dyn/usr/include/"
 cp -a "${lib}"/{libQt6*.so*,qt6} "${lib}"/lib{z,brotlicommon,brotlidec,expat,png16,jpeg,freetype,harfbuzz,fontconfig,icudata,icuuc,icui18n}.so* \
     "${dist}/bin/sysroot-dyn/usr/lib/"
 cp -r "${lib}/cmake/"Qt6* "${dist}/bin/sysroot-dyn/usr/lib/cmake/"
