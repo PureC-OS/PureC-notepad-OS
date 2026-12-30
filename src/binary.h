@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "platform.h"
+
 #include <QByteArray>
 #include <QHash>
 #include <QList>

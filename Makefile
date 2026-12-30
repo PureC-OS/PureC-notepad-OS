@@ -1,4 +1,4 @@
-# make   собрать под PureC OS
+# Блокнот собирается только под PureC OS.
 DIST ?= $(abspath ../PureC-OS-Test-DIST)
 JOBS ?= $(shell nproc)
 

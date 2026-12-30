@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "platform.h"
+
 #include "hexview.h"
 #include "projectindex.h"
 #include "settings.h"

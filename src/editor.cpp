@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Редактор: номера строк, скобки, отступы, поиск с заменой.
 
+#include "platform.h"
+
 #include "editor.h"
 
 #include "theme.h"

@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Запуск, шрифт и разбор командной строки.
 
+#include "platform.h"
+
 #include "decompiler.h"
 #include "mainwindow.h"
 
@@ -11,10 +13,17 @@
 #include <QSettings>
 #include <QStyleFactory>
 
+#include <cstdint>
 #include <cstdlib>
+
+// Есть только в libpurec. Макросы можно подделать, а без нашей libc программа не слинкуется.
+extern "C" std::int32_t pc_getpid(void);
 
 int main(int argc, char **argv)
 {
+    if (pc_getpid() <= 0)
+        return EXIT_FAILURE;
+
     QApplication app(argc, argv);
     QApplication::setOrganizationName(QStringLiteral("PureC-OS"));
     QApplication::setApplicationName(QStringLiteral("notepad"));

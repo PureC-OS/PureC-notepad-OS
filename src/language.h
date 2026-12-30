@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "platform.h"
+
 #include <QSet>
 #include <QString>
 #include <QStringList>

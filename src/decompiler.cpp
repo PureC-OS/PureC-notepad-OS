@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Связка с Ghidra. Её заголовки идут раньше Qt: слово emit у Qt это макрос, а у неё имя поля.
 
+#include "platform.h"
+
 #include "grammar.hh"
 #include "libdecomp.hh"
 #include "printc.hh"

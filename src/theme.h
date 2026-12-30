@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "platform.h"
+
 #include <QColor>
 #include <QList>
 #include <QPalette>

@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Таблица тем и сборка палитры для Qt.
 
+#include "platform.h"
+
 #include "theme.h"
 
 const QList<Theme> &Theme::all()

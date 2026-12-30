@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Хранение настроек и окно.
 
+#include "platform.h"
+
 #include "settings.h"
 
 #include "theme.h"

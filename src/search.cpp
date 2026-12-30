@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Разбор поискового запроса.
 
+#include "platform.h"
+
 #include "search.h"
 
 QRegularExpression SearchQuery::expression() const

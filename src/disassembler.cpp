@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Работа с Capstone.
 
+#include "platform.h"
+
 #include "disassembler.h"
 
 #include <capstone/capstone.h>

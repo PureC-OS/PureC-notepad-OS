@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Окно выбора символа.
 
+#include "platform.h"
+
 #include "symbolpicker.h"
 
 #include <QFileInfo>

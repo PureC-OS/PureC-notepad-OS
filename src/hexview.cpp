@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Рисование байтов, правка, поиск и разбор значения под курсором.
 
+#include "platform.h"
+
 #include "hexview.h"
 
 #include "binarypanel.h"

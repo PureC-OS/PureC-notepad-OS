@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Полоска, а не диалог: диалог вечно закрывает то, что нашёл.
 
+#include "platform.h"
+
 #include "findbar.h"
 
 #include <QCheckBox>

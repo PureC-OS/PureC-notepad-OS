@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Разбор исходников на символы.
 
+#include "platform.h"
+
 #include "symbols.h"
 
 #include <QRegularExpression>

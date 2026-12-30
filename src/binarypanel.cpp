@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Таблицы панели.
 
+#include "platform.h"
+
 #include "binarypanel.h"
 
 #include <QApplication>

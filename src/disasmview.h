@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "platform.h"
+
 #include "disassembler.h"
 #include "settings.h"
 

@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Разбор руками за один проход, а не пачкой регулярок: те путаются в // внутри строк.
 
+#include "platform.h"
+
 #include "highlighter.h"
 
 #include "theme.h"

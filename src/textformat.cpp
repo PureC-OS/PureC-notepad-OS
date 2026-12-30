@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Угадывание кодировки и обратная запись.
 
+#include "platform.h"
+
 #include "textformat.h"
 
 #include <QStringDecoder>

@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Таблица языков.
 
+#include "platform.h"
+
 #include "language.h"
 
 #include <QFileInfo>

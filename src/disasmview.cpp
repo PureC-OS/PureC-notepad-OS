@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Рисование команд, стрелки переходов и ссылки на функции и строки.
 
+#include "platform.h"
+
 #include "disasmview.h"
 
 #include "theme.h"

@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "platform.h"
+
 #include "binary.h"
 
 #include <QAbstractTableModel>

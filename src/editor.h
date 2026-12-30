@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "platform.h"
+
 #include "document.h"
 #include "highlighter.h"
 #include "textformat.h"

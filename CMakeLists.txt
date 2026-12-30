@@ -2,6 +2,10 @@ cmake_minimum_required(VERSION 3.22)
 file(STRINGS VERSION NOTEPAD_VERSION LIMIT_COUNT 1)
 project(notepad VERSION ${NOTEPAD_VERSION} LANGUAGES C CXX)
 
+if(NOT CMAKE_SYSTEM_NAME MATCHES "^PureC")
+    message(FATAL_ERROR "Notepad builds only for PureC OS, run make")
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -22,6 +26,7 @@ set(CMAKE_AUTOMOC ON)
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
 add_executable(notepad
+    src/platform.h
     src/binary.cpp
     src/binarypanel.cpp
     src/main.cpp

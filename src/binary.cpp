@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Разбор ELF и PE. Файл может быть битым или злым, поэтому ни одному числу из него не верим.
 
+#include "platform.h"
+
 #include "binary.h"
 
 #include <QSet>

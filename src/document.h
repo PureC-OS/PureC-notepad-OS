@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "platform.h"
+
 #include "search.h"
 #include "settings.h"
 

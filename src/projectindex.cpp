@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Обход папки и сбор символов.
 
+#include "platform.h"
+
 #include "projectindex.h"
 
 #include "textformat.h"

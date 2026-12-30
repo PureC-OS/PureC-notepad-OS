@@ -43,10 +43,10 @@ In hex search `48 83 E4` and `0x4883E4` are bytes, `"72"` in quotes is text.
 ## Build
 
 ```bash
-make   # for PureC OS, needs the Qt sysroot from PureC-OS-Test-DIST
+make
 ```
 
-The result is in `build/purec/notepad`.
+It builds only for PureC OS and needs the Qt sysroot from PureC-OS-Test-DIST. The result is in `build/purec/notepad`.
 
 ## Plans
 

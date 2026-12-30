@@ -2,6 +2,8 @@
 // Copyright (C) 2026 pablaofficeal, PureC OS
 // Связывает вкладки, меню и поиск.
 
+#include "platform.h"
+
 #include "mainwindow.h"
 
 #include "editor.h"
