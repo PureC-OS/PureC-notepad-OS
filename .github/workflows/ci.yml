@@ -16,7 +16,7 @@ permissions:
 env:
   # Qt, libc and the PureC OS image, made by tools/sdk.sh.
   SDK: sdk-2026.12.30
-  SDK_SHA256: cacd36f93125f7fa2af48268dd41af0df75f70342df4d2d1643cea1e14b9ca3f
+  SDK_SHA256: 6d766d114c8f111cb9187b60e210773bc5b562260d046bd684dc7012a4335b96
   DIST: ${{ github.workspace }}/sdk/PureC-OS-Test-DIST
 
 jobs:
