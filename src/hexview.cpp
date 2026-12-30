@@ -437,6 +437,8 @@ HexDocument::HexDocument(QWidget *parent) : Document(parent), m_view(new HexView
     m_stack->addWidget(m_disasm);
     m_code = new CodeEditor;
     m_code->setReadOnly(true);
+    // Одного setReadOnly мало: он заодно запрещает ходить по тексту стрелками.
+    m_code->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
     m_code->setLanguage(Language::forFile(QStringLiteral("pseudo.c"), {}));
     m_stack->addWidget(m_code);
     connect(m_code, &CodeEditor::definitionRequested, this, &HexDocument::goToDefinition);

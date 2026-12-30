@@ -114,7 +114,9 @@ QString CodeEditor::indentUnit() const
 
 QString CodeEditor::wordUnderCursor() const
 {
-    const QTextCursor cursor = textCursor();
+    QTextCursor cursor = textCursor();
+    // Поиск оставляет курсор в конце найденного, а имя начинается там, где начинается выделение.
+    cursor.setPosition(cursor.selectionStart());
     const QString text = cursor.block().text();
     const auto word = [](QChar c) { return c.isLetterOrNumber() || c == u'_'; };
     int from = cursor.positionInBlock(), to = from;
@@ -435,7 +437,10 @@ void CodeEditor::keyPressEvent(QKeyEvent *event)
 {
     // insertPlainText ниже плевать хотел на режим "только чтение".
     if (isReadOnly()) {
-        QPlainTextEdit::keyPressEvent(event);
+        if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter)
+            emit definitionRequested();
+        else
+            QPlainTextEdit::keyPressEvent(event);
         return;
     }
     const bool plain = !(event->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier));
