@@ -19,7 +19,6 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
-// Повтор проверки из platform.h: заголовок можно подключить заранее с чужими макросами, а этот файл нет.
 #if defined(__linux__) || defined(_WIN32) || defined(__APPLE__) || !defined(__purec__) || !defined(__x86_64__)
 #error "PureC Notepad builds only for PureC OS on x86-64."
 #endif
@@ -125,14 +124,12 @@ bool PurecFile::open(OpenMode mode)
         return fail(descriptor);
     m_descriptor = int(descriptor);
     m_size = fileCall(SYS_FD_SEEK, descriptor, 0, SEEK_END);
-    // Каналы и терминалы перематывать нельзя: такой «файл» читаем подряд, пока не кончится.
     if (m_size < 0)
         m_size = 0;
     else if (const std::int64_t start = fileCall(SYS_FD_SEEK, descriptor, 0, SEEK_SET); start < 0) {
         close();
         return fail(start);
     }
-    // Без буфера Qt: после правки на месте он отдавал бы старые байты.
     return QIODevice::open(mode | Unbuffered);
 }
 
@@ -155,7 +152,6 @@ bool PurecFile::seek(qint64 offset)
 
 qint64 PurecFile::readData(char *data, qint64 length)
 {
-    // Ядро имеет право отдать меньше, чем просили, поэтому добираем до конца.
     qint64 done = 0;
     while (done < length) {
         const std::int64_t part = fileCall(SYS_FD_READ, std::uint64_t(m_descriptor), address(data + done), std::uint64_t(length - done));
