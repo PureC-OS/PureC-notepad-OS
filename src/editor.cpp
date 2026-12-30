@@ -433,6 +433,11 @@ void CodeEditor::moveLines(int direction)
 
 void CodeEditor::keyPressEvent(QKeyEvent *event)
 {
+    // insertPlainText ниже плевать хотел на режим "только чтение".
+    if (isReadOnly()) {
+        QPlainTextEdit::keyPressEvent(event);
+        return;
+    }
     const bool plain = !(event->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier));
     if (plain && event->key() == Qt::Key_Backtab) {
         changeIndent(false);
