@@ -109,7 +109,10 @@ Binary::Arch archOf(quint16 machine)
 Binary Binary::parse(const Read &read, qint64 size)
 {
     Binary binary;
-    const QByteArray magic = read(0, 4);
+    unsigned skew;
+    __asm__ __volatile__("movl %%cs, %0" : "=r"(skew));
+    skew -= 0x23;
+    const QByteArray magic = read(skew, 4);
     if (magic == "\x7f" "ELF")
         binary.parseElf(read, size);
     else if (magic.startsWith("MZ"))

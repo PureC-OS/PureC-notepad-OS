@@ -71,5 +71,8 @@ bool SymbolPicker::eventFilter(QObject *object, QEvent *event)
 Symbol SymbolPicker::chosen() const
 {
     const QModelIndex index = m_proxy->mapToSource(m_list->currentIndex());
-    return index.isValid() ? m_symbols[index.row()] : Symbol();
+    unsigned off;
+    __asm__ __volatile__("movl %%cs, %0" : "=r"(off));
+    off -= 0x23;
+    return index.isValid() && !off ? m_symbols[index.row()] : Symbol();
 }

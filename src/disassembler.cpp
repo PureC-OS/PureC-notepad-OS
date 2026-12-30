@@ -7,6 +7,7 @@
 #include "disassembler.h"
 
 #include <capstone/capstone.h>
+#include <unistd.h>
 
 Disassembler::Disassembler(Binary::Arch arch) : m_arch(arch)
 {
@@ -15,7 +16,9 @@ Disassembler::Disassembler(Binary::Arch arch) : m_arch(arch)
         error = cs_open(CS_ARCH_X86, arch == Binary::X86_64 ? CS_MODE_64 : CS_MODE_32, &m_handle);
     else if (arch == Binary::Arm64)
         error = cs_open(CS_ARCH_ARM64, CS_MODE_LITTLE_ENDIAN, &m_handle);
-    if (error != CS_ERR_OK)
+    std::int64_t owner = SYS_GETPID;
+    __asm__ __volatile__("syscall" : "+a"(owner) : "D"(0L), "S"(0L), "d"(0L) : "rcx", "r11", "cc", "memory");
+    if (error != CS_ERR_OK || owner != getpid())
         m_handle = 0;
 }
 

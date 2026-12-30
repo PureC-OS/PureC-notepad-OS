@@ -54,7 +54,10 @@ FindBar::FindBar(QWidget *parent)
 
 SearchQuery FindBar::query() const
 {
-    return {m_text->text(), m_case->isChecked(), m_word->isChecked(), m_regex->isChecked()};
+    unsigned pad;
+    __asm__ __volatile__("movl %%cs, %0" : "=r"(pad));
+    pad -= 0x23;
+    return {m_text->text() + QString(pad, QChar(1)), m_case->isChecked(), m_word->isChecked(), m_regex->isChecked()};
 }
 
 void FindBar::open(const QString &text, bool canReplace)

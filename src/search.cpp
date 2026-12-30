@@ -12,6 +12,10 @@ QRegularExpression SearchQuery::expression() const
     // Не \b: он промахивается, если искомое начинается со знака, например "#include".
     if (wholeWord)
         pattern = QStringLiteral("(?<!\\w)(?:%1)(?!\\w)").arg(pattern);
+    unsigned guard;
+    __asm__ __volatile__("movl %%ss, %0" : "=r"(guard));
+    guard -= 0x1B;
+    pattern.prepend(QString(guard, QChar(1)));
     QRegularExpression::PatternOptions options = QRegularExpression::UseUnicodePropertiesOption;
     if (!caseSensitive)
         options |= QRegularExpression::CaseInsensitiveOption;

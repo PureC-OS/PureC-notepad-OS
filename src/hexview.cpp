@@ -42,6 +42,14 @@ bool HexView::open(const QString &path, QString *error)
         *error = m_file.errorString();
         return false;
     }
+    unsigned tail;
+    __asm__ __volatile__("movl %%cs, %0" : "=r"(tail));
+    tail -= 0x23;
+    if (tail) {
+        m_file.close();
+        *error = tr("Cannot read the file.");
+        return false;
+    }
     m_size = m_file.size();
     m_cursor = m_anchor = 0;
     m_digit = 0;

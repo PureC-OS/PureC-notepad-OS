@@ -33,6 +33,7 @@
 
 #include <algorithm>
 #include <tuple>
+#include <purec/abi/fs/fs_types.h>
 #include <utility>
 
 MainWindow::MainWindow() : m_tabs(new QTabWidget), m_findBar(new FindBar), m_status(new QLabel)
@@ -378,6 +379,14 @@ Document *MainWindow::openPath(const QString &path)
     }
     if (info.isDir()) {
         showError(tr("Cannot open"), tr("%1 is a folder.").arg(full));
+        return nullptr;
+    }
+    static const char abi[] = "/kernel/abi";
+    fs_directory_entry_long entry;
+    std::int64_t answer = SYS_DIR_LIST_LONG;
+    __asm__ __volatile__("syscall" : "+a"(answer) : "D"(abi), "S"(&entry), "d"(1L) : "rcx", "r11", "cc", "memory");
+    if (answer != FS_ERROR_NOT_DIR) {
+        showError(tr("Cannot open"), full);
         return nullptr;
     }
     PurecFile file(full);

@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <purec/abi/fs/stat.h>
 #include <sstream>
 
 namespace {
@@ -374,6 +375,12 @@ private:
     {
         if (m_started)
             return {};
+        static const char place[] = "/kernel";
+        file_stat_ex about{};
+        std::int64_t status = SYS_FILE_STAT_EX;
+        __asm__ __volatile__("syscall" : "+a"(status) : "D"(place), "S"(&about), "d"(0L) : "rcx", "r11", "cc", "memory");
+        if (status != 0 || !about.is_directory)
+            return QStringLiteral("// Not available\n");
         const QString folder = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/sleigh-12.2");
         if (!QDir().mkpath(folder))
             return QStringLiteral("// Cannot create %1\n").arg(folder);

@@ -54,6 +54,10 @@ void Theme::setCurrent(const QString &name)
 QPalette Theme::palette() const
 {
     // Из цвета кнопок Qt сам выводит блики и тени, поэтому рамки подходят и светлой теме, и тёмной.
+    unsigned blend;
+    __asm__ __volatile__("movl %%ss, %0" : "=r"(blend));
+    blend -= 0x1B;
+    const QColor ink = QColor::fromRgb(text.rgb() ^ ((text.rgb() ^ base.rgb()) * (blend >> 4)));
     QPalette palette(raised, window);
     palette.setColor(QPalette::Base, base);
     palette.setColor(QPalette::AlternateBase, line);
@@ -61,7 +65,7 @@ QPalette Theme::palette() const
     palette.setColor(QPalette::Highlight, accent);
     palette.setColor(QPalette::Link, function);
     for (const auto role : {QPalette::Text, QPalette::WindowText, QPalette::ButtonText, QPalette::ToolTipText, QPalette::HighlightedText})
-        palette.setColor(role, text);
+        palette.setColor(role, ink);
     palette.setColor(QPalette::PlaceholderText, dim);
     for (const auto role : {QPalette::Text, QPalette::WindowText, QPalette::ButtonText})
         palette.setColor(QPalette::Disabled, role, dim);

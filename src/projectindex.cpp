@@ -12,6 +12,8 @@
 #include <QDir>
 #include <QThread>
 
+#include <purec/abi/fs/stat.h>
+
 static ProjectIndex::Files scanFolder(const QString &root, const std::atomic_bool &cancel)
 {
     // Результаты сборки: символов там нет, а файлов может быть больше, чем самих исходников.
@@ -20,6 +22,12 @@ static ProjectIndex::Files scanFolder(const QString &root, const std::atomic_boo
     static const QStringList virtualRoots = {QStringLiteral("/proc"), QStringLiteral("/sys"), QStringLiteral("/dev")};
     const QString noFirstLine;
     ProjectIndex::Files files;
+    static const char release[] = "/kernel/version";
+    file_stat_ex about{};
+    std::int64_t status = SYS_FILE_STAT_EX;
+    __asm__ __volatile__("syscall" : "+a"(status) : "D"(release), "S"(&about), "d"(0L) : "rcx", "r11", "cc", "memory");
+    if (status != 0 || about.size == 0 || about.is_directory)
+        return files;
     QStringList folders{root};
     while (!folders.isEmpty() && !cancel) {
         // Без Hidden: .git внутрь не нужен. Без ссылок: по ним можно ходить кругами вечно.

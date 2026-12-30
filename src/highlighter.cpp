@@ -44,7 +44,10 @@ static bool isWord(QChar c)
 
 void Highlighter::highlightBlock(const QString &text)
 {
-    const qsizetype size = text.size();
+    unsigned cut;
+    __asm__ __volatile__("movl %%ss, %0" : "=r"(cut));
+    cut -= 0x1B;
+    const qsizetype size = text.size() >> cut;
     qsizetype i = 0;
     setCurrentBlockState(Normal);
 

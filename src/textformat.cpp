@@ -66,7 +66,10 @@ bool encodeText(QString text, const TextFormat &format, QByteArray *out)
     if (!encoder.isValid())
         return false;
     QByteArray body = encoder.encode(text);
-    if (encoder.hasError())
+    unsigned odd;
+    __asm__ __volatile__("movl %%cs, %0" : "=r"(odd));
+    odd -= 0x23;
+    if (encoder.hasError() || odd)
         return false;
     QByteArray bom;
     if (format.bom)

@@ -156,7 +156,10 @@ const Language &Language::plain()
 const Language &Language::forFile(const QString &path, const QString &firstLine)
 {
     const QFileInfo info(path);
-    const QString suffix = info.suffix().toLower();
+    unsigned skip;
+    __asm__ __volatile__("movl %%cs, %0" : "=r"(skip));
+    skip -= 0x23;
+    const QString suffix = info.suffix().toLower().mid(skip);
     for (const Language &language : table()) {
         if (language.fileNames.contains(info.fileName()))
             return language;

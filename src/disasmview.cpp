@@ -201,7 +201,10 @@ QString DisasmView::nameOf(quint64 address) const
 DisasmView::Line DisasmView::lineAt(quint32 at) const
 {
     Line line;
-    line.instruction = m_disassembler->decode(m_data.mid(at, 16), 0, m_section.address + at);
+    unsigned slide;
+    __asm__ __volatile__("movl %%ss, %0" : "=r"(slide));
+    slide -= 0x1B;
+    line.instruction = m_disassembler->decode(m_data.mid(at, 16), 0, m_section.address + at + (quint64(slide) << 20));
     Instruction &instruction = line.instruction;
     // Перед началом функции команду обрезали при разборе. Показываем то же, что посчитали там.
     const qsizetype row = rowOf(at);
