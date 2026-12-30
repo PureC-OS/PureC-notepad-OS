@@ -11,7 +11,12 @@
 #include <QObject>
 
 #include <atomic>
+#include <condition_variable>
+#include <deque>
 #include <memory>
+#include <mutex>
+
+#include <pthread.h>
 
 // Снимок файла: поток декомпилятора не должен лезть в открытый документ.
 class Program {
@@ -53,8 +58,20 @@ signals:
     void finished(const Program *program, quint64 ticket, const QString &code);
 
 private:
-    Decompiler();
+    struct Job {
+        std::shared_ptr<Program> program;
+        quint64 address = 0;
+        quint64 ticket = 0;
+    };
 
-    class QThread *m_thread;
-    QObject *m_worker;
+    Decompiler();
+    void run();
+
+    pthread_t m_thread{};
+    bool m_started = false;
+    std::mutex m_mutex;
+    std::condition_variable m_wake;
+    std::deque<Job> m_jobs;
+    bool m_busy = false;
+    bool m_quit = false;
 };

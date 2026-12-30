@@ -17,7 +17,6 @@
 #include <QFile>
 #include <QRegularExpression>
 #include <QStandardPaths>
-#include <QThread>
 
 #include <algorithm>
 #include <cstring>
@@ -268,7 +267,7 @@ private:
 };
 
 // Живёт в потоке декомпилятора. Внутри Ghidra есть общие на весь процесс данные, поэтому и поток один, и программа в нём одна.
-class Worker : public QObject {
+class Worker {
 public:
     QString decompile(const std::shared_ptr<Program> &program, quint64 address)
     {
@@ -405,7 +404,6 @@ QString shortName(const QString &name)
 }
 
 Decompiler *service = nullptr;
-std::atomic_int busy{0};
 
 } // namespace
 
@@ -550,26 +548,56 @@ Decompiler *Decompiler::instance()
     return service;
 }
 
-Decompiler::Decompiler() : m_thread(new QThread), m_worker(new Worker)
+Decompiler::Decompiler()
 {
     // Разбор выражений у Ghidra рекурсивный, на стандартном стеке большая функция может его съесть.
-    m_thread->setStackSize(32 * 1024 * 1024);
-    m_worker->moveToThread(m_thread);
-    connect(m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
-    m_thread->start(QThread::LowPriority);
+    // Не QThread: на PureC OS он с заданным размером стека не запускается вовсе (в libc нет _POSIX_THREAD_ATTR_STACKSIZE).
+    pthread_attr_t attributes;
+    pthread_attr_init(&attributes);
+    pthread_attr_setstacksize(&attributes, 32 * 1024 * 1024);
+    const auto body = [](void *self) -> void * {
+        static_cast<Decompiler *>(self)->run();
+        return nullptr;
+    };
+    m_started = pthread_create(&m_thread, &attributes, body, this) == 0;
+    pthread_attr_destroy(&attributes);
+}
+
+void Decompiler::run()
+{
+    Worker worker;
+    std::unique_lock lock(m_mutex);
+    for (;;) {
+        m_wake.wait(lock, [this] { return m_quit || !m_jobs.empty(); });
+        if (m_quit)
+            return;
+        const Job job = std::move(m_jobs.front());
+        m_jobs.pop_front();
+        if (job.program->latest != job.ticket)
+            continue;
+        m_busy = true;
+        lock.unlock();
+        const QString code = worker.decompile(job.program, job.address);
+        emit finished(job.program.get(), job.ticket, code);
+        lock.lock();
+        m_busy = false;
+    }
 }
 
 bool Decompiler::shutdown()
 {
     if (!service)
         return true;
-    // Прервать Ghidra на середине функции нельзя, она такого не умеет.
-    if (busy > 0)
-        return false;
-    service->m_thread->quit();
-    if (!service->m_thread->wait(2000))
-        return false;
-    delete service->m_thread;
+    {
+        const std::lock_guard lock(service->m_mutex);
+        // Прервать Ghidra на середине функции нельзя, она такого не умеет.
+        if (service->m_busy)
+            return false;
+        service->m_quit = true;
+    }
+    service->m_wake.notify_one();
+    if (service->m_started)
+        pthread_join(service->m_thread, nullptr);
     delete service;
     service = nullptr;
     return true;
@@ -577,13 +605,15 @@ bool Decompiler::shutdown()
 
 void Decompiler::request(const std::shared_ptr<Program> &program, quint64 address, quint64 ticket)
 {
+    if (!m_started) {
+        const QString text = QStringLiteral("// Cannot start the decompiler thread\n");
+        QMetaObject::invokeMethod(this, [this, program, ticket, text] { emit finished(program.get(), ticket, text); }, Qt::QueuedConnection);
+        return;
+    }
     program->latest = ticket;
-    ++busy;
-    QMetaObject::invokeMethod(m_worker, [this, program, address, ticket] {
-        if (program->latest == ticket) {
-            const QString code = static_cast<Worker *>(m_worker)->decompile(program, address);
-            emit finished(program.get(), ticket, code);
-        }
-        --busy;
-    }, Qt::QueuedConnection);
+    {
+        const std::lock_guard lock(m_mutex);
+        m_jobs.push_back({program, address, ticket});
+    }
+    m_wake.notify_one();
 }
