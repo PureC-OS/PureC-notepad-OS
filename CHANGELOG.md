@@ -15,6 +15,6 @@ New versions go on top. The release notes are taken from here: the section must 
 - Saving keeps the permissions of the file, it used to leave 600.
 - A broken `.exe` with endless names no longer hangs the parser.
 
-## 1.0.3
+## 1.0.4
 
 - Last release of the old notepad, before the rewrite.
