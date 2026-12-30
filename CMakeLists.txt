@@ -10,6 +10,8 @@ set(CMAKE_AUTOMOC ON)
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
 add_executable(notepad
+    src/binary.cpp
+    src/binarypanel.cpp
     src/main.cpp
     src/mainwindow.cpp
     src/document.h

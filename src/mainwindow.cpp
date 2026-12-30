@@ -432,7 +432,7 @@ void MainWindow::goTo()
     if (!document)
         return;
     bool ok = false;
-    const QString where = QInputDialog::getText(this, tr("Go to"), document->isHex() ? tr("Offset, for example 0x1E0:") : tr("Line:"),
+    const QString where = QInputDialog::getText(this, tr("Go to"), document->isHex() ? tr("Offset 0x1E0, address @0x401000 or name main:") : tr("Line:"),
                                                 QLineEdit::Normal, {}, &ok);
     if (ok)
         document->goTo(where);

@@ -12,6 +12,7 @@ Text and hex editor for PureC OS. C++20 and Qt 6.
 - Find and replace with regex, all matches on the screen are highlighted.
 - Keeps the encoding (UTF-8, UTF-16, windows-1251) and line endings of the file.
 - Hex editor that does not load the whole file into memory. Can show bits instead of hex.
+- ELF and PE: sections, symbols, strings, imports and the entry point, a click jumps to the bytes.
 - Binary files open in hex on their own.
 
 ## Keys
@@ -20,7 +21,7 @@ Text and hex editor for PureC OS. C++20 and Qt 6.
 |---|---|
 | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+W | New, open, save, save as, close tab |
 | Ctrl+F, Ctrl+H, F3, Shift+F3 | Find, replace, next, previous |
-| Ctrl+G | Go to line, in hex go to offset (`0x1E0`) |
+| Ctrl+G | Go to line, in hex go to offset (`0x1E0`), address (`@0x401000`) or name (`main`) |
 | F12 or Ctrl+click | Go to definition or open the include |
 | Alt+Left, Alt+Right | Back, forward |
 | Ctrl+Shift+O, Ctrl+T | Symbols in file, in folder |
@@ -44,4 +45,4 @@ The result is in `build/purec/notepad`.
 
 ## Plans
 
-ELF and PE viewer, disassembler, pseudo-C.
+Disassembler, pseudo-C.

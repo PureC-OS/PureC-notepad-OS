@@ -4,6 +4,7 @@
 
 #include "hexview.h"
 
+#include "binarypanel.h"
 #include "theme.h"
 
 #include <QApplication>
@@ -13,6 +14,7 @@
 #include <QPainter>
 #include <QSaveFile>
 #include <QScrollBar>
+#include <QSplitter>
 #include <QVBoxLayout>
 #include <QtEndian>
 
@@ -214,6 +216,13 @@ void HexView::moveTo(qint64 offset, bool select)
     emit cursorMoved();
 }
 
+void HexView::jumpTo(qint64 offset, qint64 size)
+{
+    moveTo(offset + qMax<qint64>(1, size) - 1);
+    moveTo(offset, true);
+    verticalScrollBar()->setValue(int(qMax<qint64>(0, m_cursor / perRow() - 3)));
+}
+
 void HexView::setByte(qint64 offset, uchar value)
 {
     // Вернули байт как на диске, значит правки больше нет и файл снова чистый.
@@ -382,8 +391,14 @@ void HexView::keyPressEvent(QKeyEvent *event)
     }
     if (m_ascii) {
         const char16_t letter = text[0].unicode();
-        if (letter >= 0x20 && letter < 0x7f) {
-            type(m_cursor, uchar(letter));
+        if (letter < 0x20 || letter == 0x7f)
+            return;
+        // Русская буква занимает два байта, и перезапишет она тоже два.
+        const QByteArray bytes = text.toUtf8();
+        if (m_cursor + bytes.size() > m_size)
+            return;
+        for (const char byte : bytes) {
+            type(m_cursor, uchar(byte));
             moveTo(m_cursor + 1);
         }
         return;
@@ -406,12 +421,22 @@ void HexView::keyPressEvent(QKeyEvent *event)
     }
 }
 
-HexDocument::HexDocument(QWidget *parent) : Document(parent), m_view(new HexView(this)), m_inspector(new QLabel(this))
+HexDocument::HexDocument(QWidget *parent) : Document(parent), m_view(new HexView), m_panel(new BinaryPanel), m_inspector(new QLabel)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
-    layout->addWidget(m_view, 1);
+    auto *splitter = new QSplitter;
+    splitter->addWidget(m_panel);
+    splitter->addWidget(m_view);
+    splitter->setStretchFactor(1, 1);
+    splitter->setSizes({380, 800});
+    m_panel->hide();
+    layout->addWidget(splitter, 1);
+    connect(m_panel, &BinaryPanel::activated, this, [this](qint64 offset, qint64 size) {
+        m_view->jumpTo(offset, size);
+        m_view->setFocus();
+    });
     layout->addWidget(m_inspector);
     m_inspector->setContentsMargins(10, 6, 10, 6);
     m_inspector->setTextFormat(Qt::PlainText);
@@ -433,6 +458,7 @@ bool HexDocument::load(const QString &path, QString *error)
     if (!m_view->open(path, error))
         return false;
     setPath(path);
+    inspectBinary();
     emit modifiedChanged();
     return true;
 }
@@ -442,8 +468,18 @@ bool HexDocument::save(const QString &path, QString *error)
     if (!m_view->save(path, error))
         return false;
     setPath(path);
+    inspectBinary();
     emit modifiedChanged();
     return true;
+}
+
+void HexDocument::inspectBinary()
+{
+    const Binary::Read read = [this](qint64 offset, qint64 length) { return m_view->read(offset, length); };
+    m_binary = Binary::parse(read, m_view->size());
+    m_panel->setVisible(m_binary.isValid());
+    if (m_binary.isValid())
+        m_panel->setBinary(m_binary, read);
 }
 
 void HexDocument::updateInspector()
@@ -475,6 +511,13 @@ QString HexDocument::status() const
                        .arg(QString::number(m_view->cursor(), 16).toUpper())
                        .arg(m_view->cursor())
                        .arg(m_view->size());
+    quint64 address = 0;
+    if (m_binary.isValid() && m_binary.toAddress(m_view->cursor(), &address))
+        text += tr("   |   address 0x%1").arg(QString::number(address, 16).toUpper());
+    if (const BinaryItem *section = m_binary.section(m_view->cursor()))
+        text += QStringLiteral("   |   ") + section->name;
+    if (const QString symbol = m_binary.symbolAt(m_view->cursor()); !symbol.isEmpty())
+        text += QStringLiteral("   |   ") + symbol;
     if (m_view->selectionSize() > 1)
         text += tr("   |   %1 selected").arg(m_view->selectionSize());
     return text;
@@ -485,9 +528,18 @@ void HexDocument::goTo(const QString &where)
     bool ok = false;
     // Основание 0: 0x1E0 это шестнадцатеричное, 480 десятичное. Ведущий ноль Qt прочтёт как восьмеричное, срезаем.
     QString number = where.trimmed();
+    // @ это адрес в памяти, как в дизассемблере: @0x401000.
+    const bool isAddress = number.startsWith(u'@');
+    if (isAddress)
+        number.remove(0, 1);
     while (number.size() > 1 && number[0] == u'0' && number[1].isDigit())
         number.remove(0, 1);
-    const qint64 offset = number.toLongLong(&ok, 0);
-    if (ok)
-        m_view->moveTo(offset);
+    const qint64 value = number.toLongLong(&ok, 0);
+    if (ok) {
+        const qint64 offset = isAddress ? m_binary.toOffset(quint64(value)) : value;
+        if (offset >= 0)
+            m_view->jumpTo(offset, 1);
+    } else if (const BinaryItem *item = m_binary.find(number)) {
+        m_view->jumpTo(item->offset, item->size);
+    }
 }

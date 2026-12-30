@@ -4,12 +4,14 @@
 
 #pragma once
 
+#include "binary.h"
 #include "document.h"
 
 #include <QAbstractScrollArea>
 #include <QFile>
 #include <QMap>
 
+class BinaryPanel;
 class QLabel;
 
 class HexView : public QAbstractScrollArea {
@@ -29,6 +31,8 @@ public:
     void setBinary(bool binary);
     bool isBinary() const { return m_binary; }
     void moveTo(qint64 offset, bool select = false);
+    // Прыжок издалека: место оказывается вверху экрана, а не на последней строке.
+    void jumpTo(qint64 offset, qint64 size);
     bool find(const QByteArray &needle, bool forward);
     void undo();
     void redo();
@@ -103,8 +107,11 @@ public:
 
 private:
     void updateInspector();
+    void inspectBinary();
 
     HexView *m_view;
+    BinaryPanel *m_panel;
+    Binary m_binary;
     QLabel *m_inspector;
     QByteArray m_needle;
 };
