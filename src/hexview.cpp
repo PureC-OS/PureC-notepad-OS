@@ -5,6 +5,7 @@
 #include "hexview.h"
 
 #include "binarypanel.h"
+#include "disasmview.h"
 #include "theme.h"
 
 #include <QApplication>
@@ -15,6 +16,7 @@
 #include <QSaveFile>
 #include <QScrollBar>
 #include <QSplitter>
+#include <QStackedWidget>
 #include <QVBoxLayout>
 #include <QtEndian>
 
@@ -421,33 +423,41 @@ void HexView::keyPressEvent(QKeyEvent *event)
     }
 }
 
-HexDocument::HexDocument(QWidget *parent) : Document(parent), m_view(new HexView), m_panel(new BinaryPanel), m_inspector(new QLabel)
+HexDocument::HexDocument(QWidget *parent) : Document(parent), m_view(new HexView), m_panel(new BinaryPanel),
+      m_disasm(new DisasmView), m_stack(new QStackedWidget), m_inspector(new QLabel)
 {
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     auto *splitter = new QSplitter;
     splitter->addWidget(m_panel);
-    splitter->addWidget(m_view);
+    m_stack->addWidget(m_view);
+    m_stack->addWidget(m_disasm);
+    splitter->addWidget(m_stack);
     splitter->setStretchFactor(1, 1);
     splitter->setSizes({380, 800});
     m_panel->hide();
     layout->addWidget(splitter, 1);
-    connect(m_panel, &BinaryPanel::activated, this, [this](qint64 offset, qint64 size) {
-        m_view->jumpTo(offset, size);
-        m_view->setFocus();
+    connect(m_panel, &BinaryPanel::activated, this, &HexDocument::jump);
+    connect(m_disasm, &DisasmView::followed, this, [this](qint64 offset) { jump(offset, 1); });
+    // Курсор в байтах главный: по нему считается строка состояния и работает переключение видов.
+    connect(m_disasm, &DisasmView::currentChanged, this, [this](qint64 offset, qint64 size) {
+        m_view->moveTo(offset + size - 1);
+        m_view->moveTo(offset, true);
     });
     layout->addWidget(m_inspector);
     m_inspector->setContentsMargins(10, 6, 10, 6);
     m_inspector->setTextFormat(Qt::PlainText);
     // Длинная строка не должна распирать окно.
     m_inspector->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    setFocusProxy(m_view);
+    setFocusProxy(m_stack);
+    m_stack->setFocusProxy(m_view);
     connect(m_view, &HexView::cursorMoved, this, [this] {
         updateInspector();
         emit statusChanged();
     });
     connect(m_view, &HexView::edited, this, [this] {
+        m_disasm->invalidate();
         updateInspector();
         emit modifiedChanged();
     });
@@ -478,8 +488,121 @@ void HexDocument::inspectBinary()
     const Binary::Read read = [this](qint64 offset, qint64 length) { return m_view->read(offset, length); };
     m_binary = Binary::parse(read, m_view->size());
     m_panel->setVisible(m_binary.isValid());
+    m_disasm->setBinary(&m_binary, read);
     if (m_binary.isValid())
         m_panel->setBinary(m_binary, read);
+    syncDisassembly();
+}
+
+bool HexDocument::isDisassembly() const
+{
+    return m_stack->currentWidget() == m_disasm;
+}
+
+bool HexDocument::setDisassembly(bool on)
+{
+    if (on) {
+        const BinaryItem *here = m_binary.section(m_view->cursor());
+        qint64 offset = here && here->isCode() ? m_view->cursor() : m_binary.toOffset(m_binary.entry);
+        // У .o и у библиотек точки входа нет, берём первую секцию с кодом.
+        for (const BinaryItem &section : m_binary.sections) {
+            const BinaryItem *found = m_binary.section(offset);
+            if (found && found->isCode())
+                break;
+            if (section.isCode() && section.offset >= 0 && section.size > 0)
+                offset = section.offset;
+        }
+        if (!m_disasm->show(offset))
+            return false;
+    }
+    m_stack->setCurrentWidget(on ? static_cast<QWidget *>(m_disasm) : m_view);
+    m_stack->setFocusProxy(m_stack->currentWidget());
+    m_stack->currentWidget()->setFocus();
+    return true;
+}
+
+void HexDocument::syncDisassembly()
+{
+    if (isDisassembly() && !m_disasm->show(m_view->cursor()))
+        setDisassembly(false);
+}
+
+void HexDocument::show(qint64 offset, qint64 size)
+{
+    if (isDisassembly() && m_disasm->show(offset)) {
+        m_disasm->setFocus();
+        return;
+    }
+    const bool leaving = isDisassembly();
+    m_leftDisassembly = leaving;
+    m_view->jumpTo(offset, size);
+    if (leaving)
+        setDisassembly(false);
+    m_view->setFocus();
+    emit statusChanged();
+}
+
+void HexDocument::jump(qint64 offset, qint64 size)
+{
+    m_back << m_view->cursor();
+    m_forward.clear();
+    show(offset, size);
+}
+
+void HexDocument::goBack()
+{
+    if (m_back.isEmpty())
+        return;
+    m_forward << m_view->cursor();
+    const qint64 offset = m_back.takeLast();
+    // Из данных, куда привела ссылка в коде, возвращаемся обратно в код.
+    const BinaryItem *section = m_binary.section(offset);
+    m_view->moveTo(offset);
+    if (section && section->isCode() && !isDisassembly() && m_leftDisassembly)
+        setDisassembly(true);
+    show(offset, 1);
+}
+
+void HexDocument::goForward()
+{
+    if (m_forward.isEmpty())
+        return;
+    m_back << m_view->cursor();
+    show(m_forward.takeLast(), 1);
+}
+
+bool HexDocument::find(bool forward)
+{
+    if (!m_view->find(m_needle, forward))
+        return false;
+    syncDisassembly();
+    return true;
+}
+
+void HexDocument::undo()
+{
+    m_view->undo();
+    syncDisassembly();
+}
+
+void HexDocument::redo()
+{
+    m_view->redo();
+    syncDisassembly();
+}
+
+void HexDocument::copy()
+{
+    if (isDisassembly())
+        m_disasm->copy();
+    else
+        m_view->copy();
+}
+
+void HexDocument::applySettings(const Settings &settings)
+{
+    m_view->applySettings(settings);
+    m_disasm->applySettings(settings);
 }
 
 void HexDocument::updateInspector()
@@ -507,8 +630,8 @@ void HexDocument::updateInspector()
 
 QString HexDocument::status() const
 {
-    QString text = tr("Hex   |   offset 0x%1 (%2)   |   %3 bytes")
-                       .arg(QString::number(m_view->cursor(), 16).toUpper())
+    QString text = tr("%1   |   offset 0x%2 (%3)   |   %4 bytes")
+                       .arg(isDisassembly() ? tr("Assembly") : tr("Hex"), QString::number(m_view->cursor(), 16).toUpper())
                        .arg(m_view->cursor())
                        .arg(m_view->size());
     quint64 address = 0;
@@ -538,8 +661,8 @@ void HexDocument::goTo(const QString &where)
     if (ok) {
         const qint64 offset = isAddress ? m_binary.toOffset(quint64(value)) : value;
         if (offset >= 0)
-            m_view->jumpTo(offset, 1);
+            jump(qBound<qint64>(0, offset, qMax<qint64>(0, m_view->size() - 1)), 1);
     } else if (const BinaryItem *item = m_binary.find(number)) {
-        m_view->jumpTo(item->offset, item->size);
+        jump(item->offset, item->size);
     }
 }

@@ -1,12 +1,22 @@
 cmake_minimum_required(VERSION 3.22)
 file(STRINGS VERSION NOTEPAD_VERSION LIMIT_COUNT 1)
-project(notepad VERSION ${NOTEPAD_VERSION} LANGUAGES CXX)
+project(notepad VERSION ${NOTEPAD_VERSION} LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_AUTOMOC ON)
 
+# Из Capstone взяты только нужные процессоры: x86 и ARM64.
+set(CAPSTONE_ARCHITECTURE_DEFAULT OFF CACHE BOOL "" FORCE)
+set(CAPSTONE_X86_SUPPORT ON CACHE BOOL "" FORCE)
+set(CAPSTONE_ARM64_SUPPORT ON CACHE BOOL "" FORCE)
+set(CAPSTONE_X86_ATT_DISABLE ON CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS OFF)
+set(BUILD_STATIC_LIBS ON)
+add_subdirectory(third_party/capstone EXCLUDE_FROM_ALL)
+
+# После Capstone: ему Qt ни к чему.
+set(CMAKE_AUTOMOC ON)
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
 add_executable(notepad
@@ -14,6 +24,8 @@ add_executable(notepad
     src/binarypanel.cpp
     src/main.cpp
     src/mainwindow.cpp
+    src/disasmview.cpp
+    src/disassembler.cpp
     src/document.h
     src/editor.cpp
     src/findbar.cpp
@@ -29,6 +41,6 @@ add_executable(notepad
     src/theme.cpp)
 target_compile_definitions(notepad PRIVATE NOTEPAD_VERSION="${NOTEPAD_VERSION}" QT_NO_CAST_FROM_ASCII)
 target_compile_options(notepad PRIVATE -Wall -Wextra)
-target_link_libraries(notepad PRIVATE Qt6::Widgets)
+target_link_libraries(notepad PRIVATE Qt6::Widgets capstone)
 
 qt_add_resources(notepad fonts PREFIX "/" FILES fonts/DejaVuSansMono.ttf fonts/DejaVuSansMono-Bold.ttf)

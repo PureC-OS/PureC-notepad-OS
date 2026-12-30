@@ -5,6 +5,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QHash>
 #include <QList>
 #include <QPair>
 #include <QString>
@@ -18,10 +19,14 @@ struct BinaryItem {
     qint64 offset = -1;
     qint64 size = 0;
     QString detail;
+
+    bool isCode() const { return detail.contains(u'X'); }
 };
 
 class Binary {
 public:
+    enum Arch { Unknown, X86_32, X86_64, Arm64 };
+
     // Читает кусок файла. За концом файла отдаёт меньше, чем просили, и это не ошибка.
     using Read = std::function<QByteArray(qint64 offset, qint64 length)>;
 
@@ -33,13 +38,20 @@ public:
     const BinaryItem *section(qint64 offset) const;
     // "main+0x5" для байта внутри main, пусто, если имени там нет.
     QString symbolAt(qint64 offset) const;
+    // Для мест, которых нет в файле, например переменных в .bss.
+    QString symbolByAddress(quint64 address) const;
     const BinaryItem *find(const QString &name) const;
 
+    Arch arch = Unknown;
     QString format;
     quint64 entry = 0;
     QList<QPair<QString, QString>> info;
     QList<BinaryItem> sections;
     QList<BinaryItem> symbols;
+    // Ячейки, куда загрузчик впишет адреса чужих функций: адрес ячейки и имя.
+    QHash<quint64, QString> slotNames;
+    // То же для .o, но по смещению в файле.
+    QHash<qint64, QString> relocations;
 
 private:
     struct Mapping {
@@ -55,6 +67,7 @@ private:
     QList<Mapping> m_mappings;
     // Номера символов, у которых есть место в файле, по порядку в файле.
     QList<qsizetype> m_byOffset;
+    QHash<quint64, qsizetype> m_inMemory;
 };
 
 QList<BinaryItem> findStrings(const Binary &binary, const Binary::Read &read);

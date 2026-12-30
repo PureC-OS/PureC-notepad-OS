@@ -12,7 +12,9 @@
 #include <QMap>
 
 class BinaryPanel;
+class DisasmView;
 class QLabel;
+class QStackedWidget;
 
 class HexView : public QAbstractScrollArea {
     Q_OBJECT
@@ -90,6 +92,12 @@ public:
     explicit HexDocument(QWidget *parent = nullptr);
 
     HexView *view() const { return m_view; }
+    bool isDisassembly() const;
+    // Показать код там же, где стоит курсор. Если там не код, идём к точке входа.
+    bool setDisassembly(bool on);
+    bool canDisassemble() const { return m_binary.arch != Binary::Unknown; }
+    void goBack();
+    void goForward();
 
     bool load(const QString &path, QString *error) override;
     bool save(const QString &path, QString *error) override;
@@ -98,19 +106,28 @@ public:
     QString status() const override;
     QString selectedText() const override { return {}; }
     void setQuery(const SearchQuery &query) override { m_needle = query.bytes(); }
-    bool find(bool forward) override { return m_view->find(m_needle, forward); }
+    bool find(bool forward) override;
     void goTo(const QString &where) override;
-    void undo() override { m_view->undo(); }
-    void redo() override { m_view->redo(); }
-    void copy() override { m_view->copy(); }
-    void applySettings(const Settings &settings) override { m_view->applySettings(settings); }
+    void undo() override;
+    void redo() override;
+    void copy() override;
+    void applySettings(const Settings &settings) override;
 
 private:
     void updateInspector();
     void inspectBinary();
+    // Прыжок с записью в историю. В режиме кода данные всё равно открываем в hex.
+    void jump(qint64 offset, qint64 size);
+    void show(qint64 offset, qint64 size);
+    void syncDisassembly();
 
     HexView *m_view;
     BinaryPanel *m_panel;
+    DisasmView *m_disasm;
+    QStackedWidget *m_stack;
+    QList<qint64> m_back, m_forward;
+    // Из кода ушли по ссылке в данные: "назад" должно вернуть именно в код.
+    bool m_leftDisassembly = false;
     Binary m_binary;
     QLabel *m_inspector;
     QByteArray m_needle;

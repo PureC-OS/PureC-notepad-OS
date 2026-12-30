@@ -84,7 +84,7 @@ private:
     FindBar *m_findBar;
     QLabel *m_status;
     QMenu *m_recent = nullptr;
-    QAction *m_wrap = nullptr, *m_hex = nullptr, *m_binary = nullptr;
+    QAction *m_wrap = nullptr, *m_hex = nullptr, *m_binary = nullptr, *m_disasm = nullptr;
     Settings m_settings;
     QTimer m_autosave;
     ProjectIndex m_index;

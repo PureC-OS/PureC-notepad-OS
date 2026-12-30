@@ -88,6 +88,16 @@ QString machineName(quint16 machine)
     }
 }
 
+Binary::Arch archOf(quint16 machine)
+{
+    switch (machine) {
+    case 3: case 0x14c: return Binary::X86_32;
+    case 62: case 0x8664: return Binary::X86_64;
+    case 183: case 0xaa64: return Binary::Arm64;
+    default: return Binary::Unknown;
+    }
+}
+
 } // namespace
 
 Binary Binary::parse(const Read &read, qint64 size)
@@ -112,6 +122,7 @@ void Binary::parseElf(const Read &read, qint64 size)
     const int word = wide ? 8 : 4;
     const Fields header(raw, big);
     const quint16 type = header.u16(16);
+    arch = big ? Unknown : archOf(header.u16(18));
     entry = header.number(24, word);
     const qint64 programs = qint64(header.number(24 + word, word)), table = qint64(header.number(24 + 2 * word, word));
     const int tail = 24 + 3 * word; // e_flags
@@ -175,14 +186,14 @@ void Binary::parseElf(const Read &read, qint64 size)
     sectionCount = qMin<quint64>(sectionCount, quint64(size - table) / sectionSize);
 
     struct Raw {
-        quint32 name, type, link;
+        quint32 name, type, link, info;
         quint64 flags, address, size, entrySize;
         qint64 offset;
     };
     QList<Raw> list;
     const Fields all(read(table, qint64(sectionCount) * sectionSize), big);
     for (qint64 at = 0; at + sectionSize <= all.size(); at += sectionSize) {
-        list.append({all.u32(at), all.u32(at + 4), all.u32(at + 8 + 4 * word), all.number(at + 8, word), all.number(at + 8 + word, word),
+        list.append({all.u32(at), all.u32(at + 4), all.u32(at + 8 + 4 * word), all.u32(at + 12 + 4 * word), all.number(at + 8, word), all.number(at + 8 + word, word),
                      all.number(at + 8 + 3 * word, word), all.number(at + 16 + 5 * word, word), qint64(all.number(at + 8 + 2 * word, word))});
     }
     const auto contents = [&](quint32 index) {
@@ -201,6 +212,31 @@ void Binary::parseElf(const Read &read, qint64 size)
     }
 
     const int symbolSize = wide ? 24 : 16;
+    for (const Raw &section : std::as_const(list)) {
+        // 4 с добавкой (RELA), 9 без неё (REL).
+        if ((section.type != 4 && section.type != 9) || section.link >= quint32(list.size()))
+            continue;
+        const int step = (section.type == 4 ? 3 : 2) * word;
+        const Fields entries(read(section.offset, qint64(section.size)), big);
+        const Fields table(contents(section.link), big);
+        const Fields text(contents(list[section.link].link), big);
+        for (qint64 at = 0; at + step <= entries.size(); at += step) {
+            const quint64 place = entries.number(at, word), kind = entries.number(at + word, word);
+            const qint64 row = qint64(wide ? kind >> 32 : kind >> 8) * symbolSize;
+            if (row == 0 || row + symbolSize > table.size())
+                continue;
+            QString name = readable(text.text(table.u32(row)));
+            const quint16 owner = table.u16(row + (wide ? 6 : 14));
+            if (name.isEmpty() && owner < list.size())
+                name = QString::fromUtf8(names.text(list[owner].name));
+            if (name.isEmpty())
+                continue;
+            if (type != 1)
+                slotNames.insert(place, name);
+            else if (section.info < quint32(list.size()))
+                relocations.insert(list[section.info].offset + qint64(place), name);
+        }
+    }
     QSet<QByteArray> seen;
     // Сначала полная таблица, потом динамическая: в ней после strip остаётся только то, что нужно загрузчику.
     for (const quint32 wanted : {2u, 11u}) {
@@ -251,6 +287,7 @@ void Binary::parsePe(const Read &read, qint64 size)
     if (magic != 0x10b && magic != 0x20b)
         return;
     const bool wide = magic == 0x20b;
+    arch = archOf(header.u16(4));
     const int word = wide ? 8 : 4;
     const quint64 base = wide ? optional.u64(24) : optional.u32(28);
     const quint32 entryPoint = optional.u32(16);
@@ -328,6 +365,7 @@ void Binary::parsePe(const Read &read, qint64 size)
                 const bool byNumber = value >> (word * 8 - 1);
                 const QString name = byNumber ? QStringLiteral("#%1").arg(value & 0xffff) : readable(readText(read, at(quint32(value) + 2)));
                 symbols.append({name, base + entry.u32(16) + slot * word, -1, 0, QStringLiteral("import, ") + library});
+                slotNames.insert(symbols.last().address, name);
             }
         }
     }
@@ -354,6 +392,8 @@ void Binary::sortSymbols()
     for (qsizetype i = 0; i < symbols.size(); ++i) {
         if (symbols[i].offset >= 0)
             m_byOffset << i;
+        else if (symbols[i].address && !symbols[i].detail.startsWith(QStringLiteral("import")))
+            m_inMemory.insert(symbols[i].address, i);
     }
     std::stable_sort(m_byOffset.begin(), m_byOffset.end(), [this](qsizetype a, qsizetype b) { return symbols[a].offset < symbols[b].offset; });
 }
@@ -404,6 +444,12 @@ QString Binary::symbolAt(qint64 offset) const
     return {};
 }
 
+QString Binary::symbolByAddress(quint64 address) const
+{
+    const auto it = m_inMemory.constFind(address);
+    return it == m_inMemory.constEnd() ? QString() : symbols[*it].name;
+}
+
 const BinaryItem *Binary::find(const QString &name) const
 {
     for (const QList<BinaryItem> *list : {&symbols, &sections}) {
@@ -420,7 +466,7 @@ QList<BinaryItem> findStrings(const Binary &binary, const Binary::Read &read)
     QList<BinaryItem> found;
     for (const BinaryItem &section : binary.sections) {
         // В коде случайные байты постоянно складываются в "AWAVAUATS", а в незагружаемом одна отладка.
-        if (section.offset < 0 || section.detail.contains(u'X') || section.detail.startsWith(QStringLiteral("not")))
+        if (section.offset < 0 || section.isCode() || section.detail.startsWith(QStringLiteral("not")))
             continue;
         const QByteArray data = read(section.offset, section.size);
         qsizetype start = 0;

@@ -226,6 +226,13 @@ void MainWindow::buildMenus()
 
     m_hex = view->addAction(tr("Hex"), QKeySequence(Qt::Key_F4), this, &MainWindow::toggleHex);
     m_hex->setCheckable(true);
+    m_disasm = view->addAction(tr("Disassembly"), QKeySequence(Qt::Key_F5), this, [this] {
+        auto *document = qobject_cast<HexDocument *>(current());
+        if (document && !document->setDisassembly(!document->isDisassembly()))
+            statusBar()->showMessage(tr("No code to show in this file"), 4000);
+        refreshCurrent();
+    });
+    m_disasm->setCheckable(true);
     m_binary = view->addAction(tr("Bits instead of hex"), QKeySequence(Qt::Key_F6), this, [this] {
         if (auto *document = qobject_cast<HexDocument *>(current()))
             document->view()->setBinary(m_binary->isChecked());
@@ -284,7 +291,7 @@ void MainWindow::addDocument(Document *document)
     connect(document, &Document::modifiedChanged, this, [this, document] { refresh(document); });
     connect(document, &Document::statusChanged, this, [this, document] {
         if (document == current())
-            m_status->setText(document->status());
+            refreshCurrent();
     });
     connect(document, &Document::edited, this, [this] {
         if (m_settings.autosave)
@@ -331,6 +338,8 @@ void MainWindow::refreshCurrent()
     auto *hex = qobject_cast<HexDocument *>(document);
     m_hex->setChecked(hex);
     m_hex->setEnabled(document);
+    m_disasm->setEnabled(hex && hex->canDisassemble());
+    m_disasm->setChecked(hex && hex->isDisassembly());
     m_binary->setEnabled(hex);
     m_binary->setChecked(hex && hex->view()->isBinary());
 }
@@ -652,6 +661,10 @@ void MainWindow::jump(const Place &place)
 
 void MainWindow::goBack()
 {
+    if (auto *document = qobject_cast<HexDocument *>(current())) {
+        document->goBack();
+        return;
+    }
     if (m_back.isEmpty())
         return;
     const Place from = here();
@@ -662,6 +675,10 @@ void MainWindow::goBack()
 
 void MainWindow::goForward()
 {
+    if (auto *document = qobject_cast<HexDocument *>(current())) {
+        document->goForward();
+        return;
+    }
     if (m_forward.isEmpty())
         return;
     const Place from = here();

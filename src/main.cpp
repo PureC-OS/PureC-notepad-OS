@@ -25,6 +25,7 @@ int main(int argc, char **argv)
     mono.setFixedPitch(true);
     QApplication::setFont(mono, "CodeEditor");
     QApplication::setFont(mono, "HexView");
+    QApplication::setFont(mono, "DisasmView");
 
     QCommandLineParser parser;
     parser.setApplicationDescription(QStringLiteral("Text and hex editor for PureC OS"));
