@@ -59,7 +59,7 @@ const char *const kPrototypes[] = {
     "uint sleep(uint seconds)", "int usleep(uint us)", "void *mmap(void *address,SIZE size,int protection,int flags,int fd,long offset)",
     "int munmap(void *address,SIZE size)", "void *opendir(char *path)", "void *readdir(void *dir)", "int closedir(void *dir)",
     "int isatty(int fd)", "long time(long *now)", "void exit(int code)", "void _exit(int code)", "void _Exit(int code)", "void abort(void)",
-    "int kprintf(char *format,...)", "int printk(char *format,...)", "void *kmalloc(SIZE size)", "void kfree(void *p)",
+    "void klogf(int level,char *format,...)", "void klog(int level,char *text)", "int kprintf(char *format,...)", "int printk(char *format,...)", "void *kmalloc(SIZE size)", "void kfree(void *p)",
 };
 
 const char *const kNoReturn[] = {"exit", "_exit", "_Exit", "abort", "__stack_chk_fail", "__assert_fail", "panic", "longjmp", "ExitProcess"};
@@ -140,6 +140,7 @@ public:
             c->setBraceFormatFunction(ghidra::Emit::next_line);
         }
         addSymbols();
+        addStrings();
         addPrototypes();
     }
 
@@ -223,6 +224,24 @@ private:
         }
     }
 
+    // Строки в неизменяемых данных. Без них в файле после strip вместо текста были бы голые адреса.
+    void addStrings()
+    {
+        ghidra::Scope *scope = symboltab->getGlobalScope();
+        ghidra::AddrSpace *space = getDefaultCodeSpace();
+        const auto read = [this](qint64 offset, qint64 length) { return m_program->data.mid(offset, length); };
+        for (const BinaryItem &text : findStrings(m_program->binary, read)) {
+            const BinaryItem *section = m_program->binary.section(text.offset);
+            if (!section || section->detail.contains(u'W') || m_program->binary.symbolAt(text.offset) == text.name)
+                continue;
+            attempt([&] {
+                const ghidra::Address at(space, text.address);
+                if (!scope->findAddr(at, ghidra::Address()))
+                    scope->addSymbol("s_" + QString::number(text.address, 16).toStdString(), types->getTypeArray(ghidra::int4(text.size + 1), types->getTypeChar(1)), at, ghidra::Address());
+            });
+        }
+    }
+
     void addPrototypes()
     {
         ghidra::Scope *scope = symboltab->getGlobalScope();
@@ -272,7 +291,9 @@ public:
                 function = scope->addFunction(at, name)->getFunction();
             }
             analyze(function);
-            if (learnCallees(function))
+            QElapsedTimer timer;
+            timer.start();
+            if (learnCallees(function, 3, timer))
                 analyze(function);
             std::ostringstream out;
             m_architecture->print->setOutputStream(&out);
@@ -298,7 +319,8 @@ private:
 
     // Что за аргументы у своих функций, видно только внутри них. Заглядываем туда и считаем вызывающую заново.
     // true, если узнали хоть что-то новое.
-    bool learnCallees(ghidra::Funcdata *function)
+    // Глубже одного этажа тоже надо: функция может передать свой аргумент дальше, сама его не тронув.
+    bool learnCallees(ghidra::Funcdata *function, int depth, const QElapsedTimer &timer)
     {
         QList<ghidra::Funcdata *> callees;
         for (ghidra::int4 i = 0; i < function->numCalls(); ++i) {
@@ -307,8 +329,6 @@ private:
                 && !callee->getFuncProto().isInputLocked() && m_program->isCode(callee->getAddress().getOffset()))
                 callees << callee;
         }
-        QElapsedTimer timer;
-        timer.start();
         bool learned = false;
         for (ghidra::Funcdata *callee : std::as_const(callees)) {
             // Не всё сразу: у главной функции браузера вызовов сотни.
@@ -317,8 +337,13 @@ private:
             m_known.insert(callee);
             try {
                 analyze(callee);
-                callee->getFuncProto().setInputLock(true);
-                learned = true;
+                if (depth > 1 && learnCallees(callee, depth - 1, timer))
+                    analyze(callee);
+                // Ноль аргументов может значить "не разглядели", такое не закрепляем.
+                if (callee->getFuncProto().numParams() > 0) {
+                    callee->getFuncProto().setInputLock(true);
+                    learned = true;
+                }
             } catch (const ghidra::LowlevelError &) {
                 m_architecture->clearAnalysis(callee);
             }
