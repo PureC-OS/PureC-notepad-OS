@@ -97,7 +97,7 @@ BinaryPanel::Page BinaryPanel::addPage(const QString &title)
     result.view->horizontalHeader()->setStretchLastSection(true);
     result.view->setColumnWidth(0, 150);
     result.view->setColumnWidth(1, 95);
-    result.view->setColumnWidth(2, 60);
+    result.view->setColumnWidth(2, 80);
     result.view->sortByColumn(-1, Qt::AscendingOrder);
     result.view->setSortingEnabled(true);
     connect(result.filter, &QLineEdit::textChanged, proxy, &QSortFilterProxyModel::setFilterFixedString);
