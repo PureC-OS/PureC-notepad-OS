@@ -30,11 +30,11 @@ add_subdirectory(third_party/ghidra EXCLUDE_FROM_ALL)
 set(CMAKE_AUTOMOC ON)
 find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
-add_executable(notepad
+# Всё, кроме main.cpp: этими же объектами пользуются тесты.
+add_library(notepad_core OBJECT
     src/platform.h
     src/binary.cpp
     src/binarypanel.cpp
-    src/main.cpp
     src/mainwindow.cpp
     src/decompiler.cpp
     src/disasmview.cpp
@@ -53,12 +53,21 @@ add_executable(notepad
     src/symbols.cpp
     src/textformat.cpp
     src/theme.cpp)
-target_compile_definitions(notepad PRIVATE NOTEPAD_VERSION="${NOTEPAD_VERSION}" QT_NO_CAST_FROM_ASCII)
-target_include_directories(notepad SYSTEM PRIVATE "${PUREC_LIBC}/include")
-target_compile_options(notepad PRIVATE -Wall -Wextra)
-target_link_libraries(notepad PRIVATE Qt6::Widgets capstone ghidra_decompiler)
+add_executable(notepad src/main.cpp)
+add_executable(notepad-tests EXCLUDE_FROM_ALL tests/tests.cpp)
+foreach(target notepad_core notepad notepad-tests)
+    target_compile_definitions(${target} PRIVATE NOTEPAD_VERSION="${NOTEPAD_VERSION}" QT_NO_CAST_FROM_ASCII)
+    target_include_directories(${target} SYSTEM PRIVATE "${PUREC_LIBC}/include")
+    target_include_directories(${target} PRIVATE src)
+    target_compile_options(${target} PRIVATE -Wall -Wextra)
+    target_link_libraries(${target} PRIVATE Qt6::Widgets capstone ghidra_decompiler)
+endforeach()
+target_link_libraries(notepad PRIVATE notepad_core)
+target_link_libraries(notepad-tests PRIVATE notepad_core)
 
 qt_add_resources(notepad fonts PREFIX "/" FILES fonts/DejaVuSansMono.ttf fonts/DejaVuSansMono-Bold.ttf)
 
 file(GLOB SLEIGH_FILES RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS third_party/ghidra/languages/*)
-qt_add_resources(notepad sleigh PREFIX "/sleigh" BASE third_party/ghidra/languages FILES ${SLEIGH_FILES})
+foreach(target notepad notepad-tests)
+    qt_add_resources(${target} sleigh PREFIX "/sleigh" BASE third_party/ghidra/languages FILES ${SLEIGH_FILES})
+endforeach()

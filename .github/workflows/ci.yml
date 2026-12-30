@@ -1,0 +1,122 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  # Qt, libc and the PureC OS image, made by tools/sdk.sh.
+  SDK: sdk-2026.12.30
+  SDK_SHA256: 9dc41017dd790c9d4d3f077799622b247a268302ff7bc134422f9f58eec72894
+  DIST: ${{ github.workspace }}/sdk/PureC-OS-Test-DIST
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: archlinux:latest
+    steps:
+      - name: Install tools
+        # Freeze the distribution: a newer clang or Qt must not break the build on its own.
+        run: |
+          echo 'Server=https://archive.archlinux.org/repos/2026/12/29/$repo/os/$arch' > /etc/pacman.d/mirrorlist
+          pacman -Syyuu --noconfirm --needed clang lld llvm cmake ninja make git zstd qt6-base python-cryptography
+      - uses: actions/checkout@v4
+      - name: Get the SDK
+        run: |
+          curl -fsSL --retry 3 -o sdk.tar.zst "https://github.com/${{ github.repository }}/releases/download/$SDK/purec-notepad-sdk.tar.zst"
+          echo "$SDK_SHA256  sdk.tar.zst" | sha256sum -c
+          tar --zstd -xf sdk.tar.zst
+          echo "$PWD/sdk/tools" >> "$GITHUB_PATH"
+      - name: Build
+        run: |
+          make DIST="$DIST"
+          make DIST="$DIST" tests
+      - name: Linux must be refused
+        run: |
+          if cmake -S . -B /tmp/linux >/dev/null 2>&1; then echo "the notepad configured for Linux"; exit 1; fi
+      - name: Package
+        run: tools/package.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build
+          path: |
+            dist/*.pkg.tar.gz
+            build/package/notepad
+            build/purec/notepad-tests
+          retention-days: 7
+
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install QEMU
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 xorriso zstd
+          sudo chmod 666 /dev/kvm || true
+      - uses: actions/download-artifact@v4
+        with:
+          name: build
+      - name: Get the SDK
+        run: |
+          curl -fsSL --retry 3 -o sdk.tar.zst "https://github.com/${{ github.repository }}/releases/download/$SDK/purec-notepad-sdk.tar.zst"
+          echo "$SDK_SHA256  sdk.tar.zst" | sha256sum -c
+          tar --zstd -xf sdk.tar.zst
+      - name: Run the tests on PureC OS
+        run: |
+          python3 tools/make-test-iso.py sdk build/purec/notepad-tests tests.iso
+          tools/run-tests.sh tests.iso serial.log
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: serial-log
+          path: serial.log
+          retention-days: 7
+
+  release:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The signing key lives in this environment, pull requests cannot reach it.
+    environment: release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is this version new?
+        id: version
+        run: |
+          tag="notepad-v$(cat VERSION)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already released, raise VERSION for a new one"
+          else
+            echo "new=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.version.outputs.new == 'yes'
+        with:
+          name: build
+      - name: Sign and release
+        if: steps.version.outputs.new == 'yes'
+        env:
+          SIGNING_KEY: ${{ secrets.NOTEPAD_SIGNING_KEY }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          pip install --quiet cryptography
+          tools/release.sh "$TAG"
