@@ -23,7 +23,7 @@ public:
     // Байты поменяли, разобранное устарело.
     void invalidate();
     // false, если по этому смещению не код или процессор нам незнаком.
-    bool show(qint64 offset);
+    bool showAt(qint64 offset);
     void copy() const;
     void applySettings(const Settings &settings);
 

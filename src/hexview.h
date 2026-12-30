@@ -118,7 +118,7 @@ private:
     void inspectBinary();
     // Прыжок с записью в историю. В режиме кода данные всё равно открываем в hex.
     void jump(qint64 offset, qint64 size);
-    void show(qint64 offset, qint64 size);
+    void showAt(qint64 offset, qint64 size);
     void syncDisassembly();
 
     HexView *m_view;

@@ -512,7 +512,7 @@ bool HexDocument::setDisassembly(bool on)
             if (section.isCode() && section.offset >= 0 && section.size > 0)
                 offset = section.offset;
         }
-        if (!m_disasm->show(offset))
+        if (!m_disasm->showAt(offset))
             return false;
     }
     m_stack->setCurrentWidget(on ? static_cast<QWidget *>(m_disasm) : m_view);
@@ -523,13 +523,13 @@ bool HexDocument::setDisassembly(bool on)
 
 void HexDocument::syncDisassembly()
 {
-    if (isDisassembly() && !m_disasm->show(m_view->cursor()))
+    if (isDisassembly() && !m_disasm->showAt(m_view->cursor()))
         setDisassembly(false);
 }
 
-void HexDocument::show(qint64 offset, qint64 size)
+void HexDocument::showAt(qint64 offset, qint64 size)
 {
-    if (isDisassembly() && m_disasm->show(offset)) {
+    if (isDisassembly() && m_disasm->showAt(offset)) {
         m_disasm->setFocus();
         return;
     }
@@ -546,7 +546,7 @@ void HexDocument::jump(qint64 offset, qint64 size)
 {
     m_back << m_view->cursor();
     m_forward.clear();
-    show(offset, size);
+    showAt(offset, size);
 }
 
 void HexDocument::goBack()
@@ -560,7 +560,7 @@ void HexDocument::goBack()
     m_view->moveTo(offset);
     if (section && section->isCode() && !isDisassembly() && m_leftDisassembly)
         setDisassembly(true);
-    show(offset, 1);
+    showAt(offset, 1);
 }
 
 void HexDocument::goForward()
@@ -568,7 +568,7 @@ void HexDocument::goForward()
     if (m_forward.isEmpty())
         return;
     m_back << m_view->cursor();
-    show(m_forward.takeLast(), 1);
+    showAt(m_forward.takeLast(), 1);
 }
 
 bool HexDocument::find(bool forward)

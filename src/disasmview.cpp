@@ -58,7 +58,7 @@ void DisasmView::invalidate()
     m_data.clear();
 }
 
-bool DisasmView::show(qint64 offset)
+bool DisasmView::showAt(qint64 offset)
 {
     const BinaryItem *section = m_binary ? m_binary->section(offset) : nullptr;
     if (!section || !section->isCode() || !m_disassembler->isOpen() || offset - section->offset >= kLabel)
