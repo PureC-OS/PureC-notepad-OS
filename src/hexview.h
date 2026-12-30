@@ -6,11 +6,12 @@
 
 #include "platform.h"
 
+#include "purecfile.h"
+
 #include "binary.h"
 #include "document.h"
 
 #include <QAbstractScrollArea>
-#include <QFile>
 #include <QMap>
 
 class BinaryPanel;
@@ -78,7 +79,7 @@ private:
     void backspace();
 
     // read() не меняет содержимое, но двигает позицию в файле.
-    mutable QFile m_file;
+    mutable PurecFile m_file;
     qint64 m_size = 0;
     qint64 m_cursor = 0;
     qint64 m_anchor = 0;

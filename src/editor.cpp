@@ -7,8 +7,8 @@
 #include "editor.h"
 
 #include "theme.h"
+#include "purecfile.h"
 
-#include <QFile>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QSaveFile>
@@ -492,13 +492,13 @@ TextDocument::TextDocument(QWidget *parent) : Document(parent), m_editor(new Cod
 
 bool TextDocument::load(const QString &path, QString *error)
 {
-    QFile file(path);
+    PurecFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
         *error = file.errorString();
         return false;
     }
     const QByteArray data = file.readAll();
-    if (file.error() != QFileDevice::NoError) {
+    if (file.failed()) {
         *error = file.errorString();
         return false;
     }
@@ -524,12 +524,14 @@ bool TextDocument::save(const QString &path, QString *error)
         return false;
     }
     // Пишем рядом и переименовываем: упадёт система посреди записи, старый файл останется целым.
+    const unsigned mode = fileMode(path);
     QSaveFile file(path);
     file.setDirectWriteFallback(true);
     if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
         *error = file.errorString();
         return false;
     }
+    setFileMode(path, mode);
     setPath(path);
     m_lossy = false;
     m_editor->setLanguage(Language::forFile(path, m_editor->document()->firstBlock().text()));

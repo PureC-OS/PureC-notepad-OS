@@ -7,9 +7,9 @@
 #include "projectindex.h"
 
 #include "textformat.h"
+#include "purecfile.h"
 
 #include <QDir>
-#include <QFile>
 #include <QThread>
 
 static ProjectIndex::Files scanFolder(const QString &root, const std::atomic_bool &cancel)
@@ -36,7 +36,7 @@ static ProjectIndex::Files scanFolder(const QString &root, const std::atomic_boo
             const Language &language = Language::forFile(path, noFirstLine);
             if (language.name == Language::plain().name)
                 continue;
-            QFile file(path);
+            PurecFile file(path);
             if (!file.open(QIODevice::ReadOnly))
                 continue;
             const QByteArray data = file.readAll();

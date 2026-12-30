@@ -11,6 +11,7 @@
 #include "hexview.h"
 #include "symbolpicker.h"
 #include "theme.h"
+#include "purecfile.h"
 
 #include <QApplication>
 #include <QCloseEvent>
@@ -379,7 +380,7 @@ Document *MainWindow::openPath(const QString &path)
         showError(tr("Cannot open"), tr("%1 is a folder.").arg(full));
         return nullptr;
     }
-    QFile file(full);
+    PurecFile file(full);
     if (!file.open(QIODevice::ReadOnly)) {
         showError(tr("Cannot open"), QStringLiteral("%1\n%2").arg(full, file.errorString()));
         return nullptr;

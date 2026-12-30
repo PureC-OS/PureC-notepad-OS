@@ -6,6 +6,7 @@
 
 #include "decompiler.h"
 #include "mainwindow.h"
+#include "purecfile.h"
 
 #include <QApplication>
 #include <QCommandLineParser>
@@ -13,16 +14,15 @@
 #include <QSettings>
 #include <QStyleFactory>
 
-#include <cstdint>
+#include <cstdio>
 #include <cstdlib>
-
-// Есть только в libpurec. Макросы можно подделать, а без нашей libc программа не слинкуется.
-extern "C" std::int32_t pc_getpid(void);
 
 int main(int argc, char **argv)
 {
-    if (pc_getpid() <= 0)
+    if (!runsOnPurec()) {
+        std::fputs("PureC Notepad runs only on PureC OS.\n", stderr);
         return EXIT_FAILURE;
+    }
 
     QApplication app(argc, argv);
     QApplication::setOrganizationName(QStringLiteral("PureC-OS"));

@@ -2,8 +2,13 @@ cmake_minimum_required(VERSION 3.22)
 file(STRINGS VERSION NOTEPAD_VERSION LIMIT_COUNT 1)
 project(notepad VERSION ${NOTEPAD_VERSION} LANGUAGES C CXX)
 
-if(NOT CMAKE_SYSTEM_NAME MATCHES "^PureC")
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "PureC" OR NOT DEFINED PUREC_DIST)
     message(FATAL_ERROR "Notepad builds only for PureC OS, run make")
+endif()
+# Блокнот ходит в ядро напрямую, номера вызовов лежат в заголовках libc.
+get_filename_component(PUREC_LIBC "${PUREC_DIST}/../PureC-LibC" ABSOLUTE)
+if(NOT EXISTS "${PUREC_LIBC}/include/purec/abi/kernel/syscall_nr.h")
+    message(FATAL_ERROR "PureC-LibC not found in ${PUREC_LIBC}")
 endif()
 
 set(CMAKE_CXX_STANDARD 20)
@@ -41,6 +46,7 @@ add_executable(notepad
     src/highlighter.cpp
     src/language.cpp
     src/projectindex.cpp
+    src/purecfile.cpp
     src/search.cpp
     src/settings.cpp
     src/symbolpicker.cpp
@@ -48,6 +54,7 @@ add_executable(notepad
     src/textformat.cpp
     src/theme.cpp)
 target_compile_definitions(notepad PRIVATE NOTEPAD_VERSION="${NOTEPAD_VERSION}" QT_NO_CAST_FROM_ASCII)
+target_include_directories(notepad SYSTEM PRIVATE "${PUREC_LIBC}/include")
 target_compile_options(notepad PRIVATE -Wall -Wextra)
 target_link_libraries(notepad PRIVATE Qt6::Widgets capstone ghidra_decompiler)
 

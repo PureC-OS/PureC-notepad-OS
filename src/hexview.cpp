@@ -68,7 +68,7 @@ bool HexView::save(const QString &path, QString *error)
 {
     if (QFileInfo(path) == QFileInfo(m_file.fileName())) {
         // Меняем только тронутые байты: гигабайтный образ ради одного байта переписывать незачем.
-        QFile file(path);
+        PurecFile file(path);
         if (!file.open(QIODevice::ReadWrite)) {
             *error = file.errorString();
             return false;
@@ -80,11 +80,8 @@ bool HexView::save(const QString &path, QString *error)
                 return false;
             }
         }
-        if (!file.flush()) {
-            *error = file.errorString();
-            return false;
-        }
     } else {
+        const unsigned mode = fileMode(path);
         QSaveFile file(path);
         file.setDirectWriteFallback(true);
         bool ok = file.open(QIODevice::WriteOnly);
@@ -94,11 +91,12 @@ bool HexView::save(const QString &path, QString *error)
             offset += data.size();
         }
         if (!ok || !file.commit()) {
-            *error = m_file.error() != QFileDevice::NoError ? m_file.errorString() : file.errorString();
+            *error = m_file.failed() ? m_file.errorString() : file.errorString();
             return false;
         }
+        setFileMode(path, mode);
     }
-    // Открываем заново, иначе в буфере QFile останутся старые байты. Историю сохраняем, отмена должна работать и после записи.
+    // Открываем заново: после «сохранить как» это уже другой файл. Историю сохраняем, отмена должна работать и после записи.
     m_file.close();
     m_file.setFileName(path);
     if (!m_file.open(QIODevice::ReadOnly)) {

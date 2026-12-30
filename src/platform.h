@@ -15,3 +15,12 @@
 #ifndef __purec__
 #error "PureC Notepad builds only for PureC OS. Use the PureC OS toolchain: run make."
 #endif
+
+// Номера вызовов ядра берём из нашей libc. Своих копий тут нет и быть не должно.
+#include <purec/abi/kernel/syscall_nr.h>
+
+#include <cstdint>
+
+#if !defined(SYS_FD_OPEN) || !defined(SYS_FD_READ) || !defined(SYS_FD_SEEK) || !defined(SYS_UNAME)
+#error "This is not the PureC OS libc."
+#endif
